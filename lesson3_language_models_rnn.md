@@ -39,7 +39,7 @@ $$P(x_t \mid x_{<t}) \approx P(x_t \mid x_{t-n+1},\dots,x_{t-1}) = \frac{\text{c
 2. **文脈が短い**:$n$ を大きくするとスパース性が爆発的に悪化するので、実用上 $n\le5$ 程度。
 3. **汎化しない**:「賃借人」と「買主」が似ているという知識を共有できない(第1回の one-hot と同じ問題)。
 
-### コード:bigram 言語モデル(`code/lesson3_ngram.py`)
+### コード:bigram 言語モデル(`code/lecture/lesson3_ngram.py`)
 
 ```python
 from collections import Counter, defaultdict
@@ -166,7 +166,7 @@ $$\frac{\partial L_T}{\partial h_k} = \frac{\partial L_T}{\partial h_T}\prod_{t=
 
 「第一項の規定にかかわらず、…(200語)…**この限りでない**。」のように、法律文は**前提と結論が遠く離れている**ことがよくあります。RNN では、結論を予測するときに冒頭の「かかわらず」の情報がほとんど届きません。
 
-### コード:勾配がどこまで届くか(`code/lesson3_rnn_vs_lstm_grad.py`)
+### コード:勾配がどこまで届くか(`code/lecture/lesson3_rnn_vs_lstm_grad.py`)
 
 100時刻の系列を入れ、**最後の時刻の出力だけ**から逆伝播して、各時刻の入力に届いた勾配の大きさを測ります。
 
@@ -257,7 +257,7 @@ $$h_t = (1-z_t)\odot h_{t-1} + z_t \odot \tilde{h}_t$$
 
 ---
 
-## 3.7 総合コード:条文で文字単位の LSTM 言語モデルを学習する(`code/lesson3_char_lstm_lm.py`)
+## 3.7 総合コード:条文で文字単位の LSTM 言語モデルを学習する(`code/lecture/lesson3_char_lstm_lm.py`)
 
 民法の条文(第1条、第3条、第90条、第415条、第709条)を使って、文字単位の言語モデルを学習し、パープレキシティと生成を確認します。
 

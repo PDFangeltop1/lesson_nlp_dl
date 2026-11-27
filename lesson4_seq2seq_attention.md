@@ -3,7 +3,7 @@
 > 区分:復習から次の段階へ(CS224N の旧版で扱っていた機械翻訳・Seq2seq・Attention。2026年版では Week 2〜3 の Transformer の前提知識)
 > 目標:Encoder-Decoder の「情報のボトルネック」を理解し、Attention がそれをどう解決したかを、数式・実験・可視化で確かめる。最後に、Attention を「Query・Key・Value」の言葉で言い換え、第5回の Self-Attention につなげる。
 >
-> サンプルコードは `code/lesson4_seq2seq_attention.py` に保存済みで、実際に実行した出力を載せています(torch 2.8.0, Mac CPU、約3分)。
+> サンプルコードは `code/lecture/lesson4_seq2seq_attention.py` に保存済みで、実際に実行した出力を載せています(torch 2.8.0, Mac CPU、約3分)。
 
 ---
 
@@ -154,7 +154,7 @@ $$L = -\sum_{t=1}^{T}\log P(y_t^{*} \mid y_{<t}^{*}, x)$$
 - 1〜12桁の数をランダムに生成し、桁数ごとに正解率を測ります。
 - 入力と出力で長さも並び方も違い、「万」「億」の位取りを理解しないと解けないので、Seq2seq の練習に向いています。
 
-### コード(`code/lesson4_seq2seq_attention.py`)
+### コード(`code/lecture/lesson4_seq2seq_attention.py`)
 
 ```python
 """漢数字(条文番号など)→ 算用数字 の変換を Seq2seq で学習する。

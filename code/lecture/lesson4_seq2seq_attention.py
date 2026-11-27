@@ -30,13 +30,17 @@ def sample():
     k = random.randint(1, 12)                       # 桁数を一様に選ぶ(短い数も長い数も同じ割合で)
     n = random.randint(10 ** (k - 1), 10 ** k - 1)
     return to_kanji(n), str(n)
+
 def encode(pairs):
+    #アライメント：各バッチに長さが違うデータの長さを揃える
     S = max(len(s) for s, _ in pairs) + 1
     T = max(len(t) for _, t in pairs) + 2
     src = torch.full((len(pairs), S), PAD); tgt = torch.full((len(pairs), T), PAD)
     for i, (s, t) in enumerate(pairs):
-        ids = [src_stoi[c] for c in s] + [EOS]; src[i, :len(ids)] = torch.tensor(ids)
-        ids = [BOS] + [tgt_stoi[c] for c in t] + [EOS]; tgt[i, :len(ids)] = torch.tensor(ids)
+        ids = [src_stoi[c] for c in s] + [EOS]; 
+        src[i, :len(ids)] = torch.tensor(ids)
+        ids = [BOS] + [tgt_stoi[c] for c in t] + [EOS]; 
+        tgt[i, :len(ids)] = torch.tensor(ids)
     return src, tgt
 
 # ---------- モデル ----------
@@ -45,6 +49,13 @@ class Seq2Seq(nn.Module):
         super().__init__()
         self.use_attn = use_attn
         self.src_emb, self.tgt_emb = nn.Embedding(SV, d, padding_idx=PAD), nn.Embedding(TV, d, padding_idx=PAD)
+        #batch_first
+        #RNNは時刻ごとに順番に計算するので、「時刻 t の全バッチ分のデータ」がメモリ上でまとまっている (L, N, 次元) の並びが、
+        #計算上は扱いやすかったという歴史的な理由です。
+        #一方、データを作るときは「1サンプルずつ」用意して積み重ねることが多く、
+        #nn.Embedding や nn.Linear など他の層もバッチを先頭に置く習慣があるので、
+        #実際には batch_first=True を指定する人が多いです。(N, L, 次元)
+        #これまでのコード（CharLSTM など）もすべて True にしていました。
         self.enc = nn.GRU(d, h, batch_first=True)
         self.dec = nn.GRUCell(d + (h if use_attn else 0), h)
         self.out = nn.Linear(h * (2 if use_attn else 1), TV)
@@ -54,6 +65,8 @@ class Seq2Seq(nn.Module):
         lengths = mask.sum(1)
         # PAD を読ませないように pack する(読ませると最終状態が PAD の数に左右される)
         packed = nn.utils.rnn.pack_padded_sequence(self.src_emb(src), lengths, batch_first=True, enforce_sorted=False)
+
+        #hT の形 = (RNNの層の数 × 方向の数, バッチサイズ, hidden_size), 
         H, hT = self.enc(packed)
         H, _ = nn.utils.rnn.pad_packed_sequence(H, batch_first=True, total_length=src.size(1))
         return H, hT[0], mask                           # H: 全時刻のエンコーダ状態 (B,S,h)
@@ -87,7 +100,8 @@ class Seq2Seq(nn.Module):
     @torch.no_grad()
     def greedy(self, src, max_len=14):
         H, s, mask = self.encode(src)
-        ctx = torch.zeros_like(s); y = torch.full((src.size(0),), BOS)
+        ctx = torch.zeros_like(s); 
+        y = torch.full((src.size(0),), BOS)
         outs, attns = [], []
         for _ in range(max_len):
             lg, s, ctx, a = self.step(y, s, ctx, H, mask)
@@ -101,41 +115,65 @@ def decode(ids):
         s += tgt_itos.get(i, "?")
     return s
 
-# ---------- 学習と評価 ----------
-test = [sample() for _ in range(1000)]
-test_src, _ = encode(test)
-results = {}
-for use_attn in [False, True]:
-    torch.manual_seed(0); random.seed(0)
-    model = Seq2Seq(use_attn)
-    opt = torch.optim.AdamW(model.parameters(), lr=3e-3)
-    t0 = time.perf_counter()
-    for step in range(4001):
-        src, tgt = encode([sample() for _ in range(64)])
-        logits = model(src, tgt)
-        loss = F.cross_entropy(logits.reshape(-1, TV), tgt[:, 1:].reshape(-1), ignore_index=PAD)
-        opt.zero_grad(); loss.backward(); nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step()
-    model.eval()
-    pred, _ = model.greedy(test_src)
-    preds = [decode(p) for p in pred]
-    by_len = {}
-    for (s, t), p in zip(test, preds):
-        k = "1-4桁" if len(t) <= 4 else ("5-8桁" if len(t) <= 8 else "9-12桁")
-        by_len.setdefault(k, []).append(p == t)
-    name = "Attention あり" if use_attn else "Attention なし"
-    acc = sum(p == t for (_, t), p in zip(test, preds)) / len(test)
-    detail = "  ".join(f"{k}: {sum(v)/len(v):.1%}(n={len(v)})" for k, v in sorted(by_len.items()))
-    print(f"{name}: 完全一致 {acc:.1%}   {detail}   ({time.perf_counter()-t0:.0f}秒)")
-    results[use_attn] = model
+def train_phase(results):
+    # ---------- 学習と評価 ----------
+    test = [sample() for _ in range(1000)]
+    test_src, _ = encode(test)
+    epochs = 4001
+    for use_attn in [False, True]:
+        torch.manual_seed(0); random.seed(0)
+        model = Seq2Seq(use_attn)
+        opt = torch.optim.AdamW(model.parameters(), lr=3e-3)
+        t0 = time.perf_counter()
 
-# ---------- Attention の重みを見る ----------
-model = results[True]
-for kanji in ["四百十五", "七百九", "三千二百万五十一", "八億六百万七千三"]:
-    src, _ = encode([(kanji, "0")])
-    pred, attns = model.greedy(src)
-    out = decode(pred[0])
-    print(f"\n{kanji} → {out}")
-    print("      " + " ".join(f"{c:>2}" for c in kanji + "$"))
-    for t, ch in enumerate(out):
-        row = attns[t][0][:len(kanji) + 1]
-        print(f"  {ch} : " + " ".join(f"{int(v*99):2d}" if v > 0.05 else " ." for v in row))
+        for step in range(epochs):
+            src, tgt = encode([sample() for _ in range(64)])
+            logits = model(src, tgt)
+            loss = F.cross_entropy(logits.reshape(-1, TV), tgt[:, 1:].reshape(-1), ignore_index=PAD)
+            opt.zero_grad(); loss.backward(); nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step()
+
+            if step%400 == 0:
+                #print("src: ", src)                
+                #print(f"step:{step:3d}, train_loss:{loss.item():.3f}")
+                pass
+            
+        model.eval()
+        pred, _ = model.greedy(test_src)
+        preds = [decode(p) for p in pred]
+        by_len = {}
+
+    
+        for (s, t), p in zip(test, preds):
+            k = "1-4桁" if len(t) <= 4 else ("5-8桁" if len(t) <= 8 else "9-12桁")
+            by_len.setdefault(k, []).append(p == t)
+
+        
+        name = "Attention あり" if use_attn else "Attention なし"
+        acc = sum(p == t for (_, t), p in zip(test, preds)) / len(test)
+        detail = "  ".join(f"{k}: {sum(v)/len(v):.1%}(n={len(v)})" for k, v in sorted(by_len.items()))
+        print(f"{name}: 完全一致 {acc:.1%}   {detail}   ({time.perf_counter()-t0:.0f}秒)")
+        results[use_attn] = model
+    return results
+    
+def val_phase(results):
+    # ---------- Attention の重みを見る ----------
+    model = results[True]
+    for kanji in ["四百十五", "七百九", "三千二百万五十一", "八億六百万七千三"]:
+        src, _ = encode([(kanji, "0")])
+        pred, attns = model.greedy(src)
+        out = decode(pred[0])
+        print(f"\n{kanji} → {out}")
+        print("      " + " ".join(f"{c:>2}" for c in kanji + "$"))
+
+        for t, ch in enumerate(out):
+            row = attns[t][0][:len(kanji) + 1]
+            print(f"  {ch} : " + " ".join(f"{int(v*99):2d}" if v > 0.05 else " ." for v in row))
+        
+if __name__ == "__main__":
+    results = {}    
+    results = train_phase(results)
+    val_phase(results)
+    
+    
+
+    

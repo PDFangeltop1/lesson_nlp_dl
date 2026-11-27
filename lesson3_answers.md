@@ -22,7 +22,7 @@
 argmax が全部正解でも、自信が低ければ PPL は1にならない。PPL は「当たったか」ではなく「**どれだけ自信を持って当てたか**」を測る。
 
 ```python
-# code/lesson3_q1_ppl.py
+# code/answers/lesson3_q1_ppl.py
 import math, torch, torch.nn.functional as F
 
 V, T = 109, 10
@@ -84,7 +84,7 @@ for p_correct in [0.5, 0.9, 0.99]:
 ### 補足3:実験(CPU では差が出なかった)
 
 ```python
-# code/lesson3_q2_sequential.py
+# code/answers/lesson3_q2_sequential.py
 import time, torch
 torch.manual_seed(0)
 B, T, d = 32, 512, 256
@@ -135,7 +135,7 @@ CPU ではほぼ同じ(Attention がやや遅い)。理由:Attention は $T^2$ �
 | 賃借人は売主に対し代金を支払う(おかしい) | 7.86(同じ) | **4.04** |
 
 ```python
-# code/lesson3_q5_rnn_vs_bigram.py
+# code/answers/lesson3_q5_rnn_vs_bigram.py
 import math, torch, torch.nn as nn, torch.nn.functional as F
 torch.manual_seed(0)
 
@@ -254,7 +254,7 @@ $$\frac{\partial c_{t,k}}{\partial c_{t-1,j}} = \begin{cases} f_{t,k} & (k=j)\\ 
 **修正点は1か所:条文を20回繰り返す「前に」、条文単位で分ける**(第709条だけを検証用に)。
 
 ```python
-# code/lesson3_q6_fix_leak.py
+# code/answers/lesson3_q6_fix_leak.py
 import math, torch, torch.nn as nn, torch.nn.functional as F
 torch.manual_seed(0)
 
