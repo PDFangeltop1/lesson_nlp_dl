@@ -108,6 +108,9 @@ def check_phase():
 
     # 4. sin/cos の位置符号化:PE(pos+k) = R(k) PE(pos)
     pe, freq = sinusoidal_pe(SEQ_LEN + SHIFT, D_MODEL)
+    #pe shape: torch.Size([13, 64]), freq shape: torch.Size([32])
+    #print("pe shape: {}, freq shape: {}".format(pe.shape, freq.shape))
+    
     c, s = torch.cos(SHIFT * freq), torch.sin(SHIFT * freq)
     sin_p, cos_p = pe[:SEQ_LEN, 0::2], pe[:SEQ_LEN, 1::2]
     pred = torch.empty(SEQ_LEN, D_MODEL)

@@ -17,8 +17,8 @@ CS224N(2026年冬学期)の内容をもとに、法律系LLMの開発に必要�
 | 3 | 言語モデルとRNN・LSTM(勾配消失、パープレキシティ) | 復習 | 8時間 | [lesson3_language_models_rnn.md](lesson3_language_models_rnn.md) | [lesson3_answers.md](lesson3_answers.md) |
 | 4 | Seq2seq と Attention の誕生 | 復習から次の段階へ | 8時間 | [lesson4_seq2seq_attention.md](lesson4_seq2seq_attention.md) | [lesson4_answers.md](lesson4_answers.md) |
 | 5 | Self-Attention の仕組み(Q/K/V、スケーリング、マスク) | 深くやる | 10時間 | [lesson5_self_attention.md](lesson5_self_attention.md) | [lesson5_answers.md](lesson5_answers.md) |
-| 6 | Transformer ブロック全体(Multi-head、FFN、LayerNorm、残差、位置符号化、RoPE) | 深くやる | 12時間 | [lesson6_transformer_block.md](lesson6_transformer_block.md) | |
-| 7 | ミニGPTの実装(PyTorchで一から書く) | 深くやる | 20時間 | | |
+| 6 | Transformer ブロック全体(Multi-head、FFN、LayerNorm、残差、位置符号化、RoPE) | 深くやる | 12時間 | [lesson6_transformer_block.md](lesson6_transformer_block.md) | [lesson6_answers.md](lesson6_answers.md) |
+| 7 | ミニGPTの実装(PyTorchで一から書く) | 深くやる | 20時間 | [lesson7_mini_gpt.md](lesson7_mini_gpt.md) | |
 | 8 | 事前学習モデルの系譜(BERT、GPT、T5、Llama) | 深くやる | 10時間 | | |
 | 9 | 生成とデコーディング(greedy、温度、top-p、KVキャッシュ) | 深くやる | 8時間 | | |
 | 10 | SFT(指示チューニング、データの作り方) | 深くやる | 12時間 | | |
