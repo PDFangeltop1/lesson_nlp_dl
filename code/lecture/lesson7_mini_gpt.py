@@ -324,11 +324,12 @@ def visualize(model: MiniGPT, history: dict, vocab: list[str]) -> None:
     print(f"\n生成例(温度 {TEMPERATURE}、top-k {TOP_K})")
     for p in PROMPTS:
         idx = torch.tensor([[stoi.get(c, 0) for c in p]])
+        #print("idx shape: {}".format(idx.shape))
         out = model.generate(idx, GEN_CHARS, TEMPERATURE, TOP_K)[0].tolist()
+        #print("out shape: {}".format(len(out)))   
         text = "".join(vocab[i] for i in out).split("\n")[0]
         print(f"  {text}")
-
-
+        
 # ==================== 実行 ====================
 def main() -> None:
     """データ準備 → 確認 → 学習(または読み込み)→ 評価 → 可視化。"""
@@ -341,6 +342,8 @@ def main() -> None:
     else:
         model = MiniGPT(len(vocab))
         sanity_checks(model, train, len(vocab))
+        #print("train size: {}, val size: {}, vocab {}".format(train.shape, val.shape, len(vocab)))
+        #sys.exit()
         model, history = train_phase(model, train, val)
         save_model(model, vocab, history)
     val_phase(model, train, val, len(vocab))
