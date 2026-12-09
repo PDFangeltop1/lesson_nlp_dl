@@ -19,9 +19,9 @@ CS224N(2026年冬学期)の内容をもとに、法律系LLMの開発に必要�
 | 5 | Self-Attention の仕組み(Q/K/V、スケーリング、マスク) | 深くやる | 10時間 | [lesson5_self_attention.md](lesson5_self_attention.md) | [lesson5_answers.md](lesson5_answers.md) |
 | 6 | Transformer ブロック全体(Multi-head、FFN、LayerNorm、残差、位置符号化、RoPE) | 深くやる | 12時間 | [lesson6_transformer_block.md](lesson6_transformer_block.md) | [lesson6_answers.md](lesson6_answers.md) |
 | 7 | ミニGPTの実装(PyTorchで一から書く) | 深くやる | 20時間 | [lesson7_mini_gpt.md](lesson7_mini_gpt.md) | [lesson7_answers.md](lesson7_answers.md) |
-| 8 | 事前学習モデルの系譜(BERT、GPT、T5、Llama) | 深くやる | 10時間 | | |
-| 9 | 生成とデコーディング(greedy、温度、top-p、KVキャッシュ) | 深くやる | 8時間 | | |
-| 10 | SFT(指示チューニング、データの作り方) | 深くやる | 12時間 | | |
+| 8 | 事前学習モデルの系譜(BERT、GPT、T5、Llama) | 深くやる | 10時間 | [lesson8_pretrained_models.md](lesson8_pretrained_models.md) | [lesson8_answers.md](lesson8_answers.md) |
+| 9 | 生成とデコーディング(greedy、温度、top-p、KVキャッシュ) | 深くやる | 8時間 | [lesson9_decoding.md](lesson9_decoding.md) | [lesson9_answers.md](lesson9_answers.md) |
+| 10 | SFT(指示チューニング、データの作り方) | 深くやる | 12時間 | [lesson10_sft.md](lesson10_sft.md) | |
 | 11 | RLHF と DPO(報酬モデル、PPO、DPOの導出) | 深くやる | 14時間 | | |
 | 12 | Prompting(Few-shot、CoT、プロンプト設計) | 深くやる | 6時間 | | |
 | 13 | LoRA・PEFT(理論、実装、QLoRA) | 深くやる | 12時間 | | |
