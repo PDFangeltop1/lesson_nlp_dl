@@ -60,7 +60,11 @@ LOG_INTERVAL = 200              # 何ステップごとにログを出すか
 EVAL_N = 30                     # 各グループで評価する例の数
 MATCH_CHARS = 30                # 課題A で「正解の冒頭が合っているか」を比べる文字数
 PPL_BATCHES = 40                # 事前学習の検証損失を測るバッチ数(固定シード)
-NUM_SHOW = 3                    # 生成例を表示する数
+NUM_SHOW = 3                    # 生成例を表示する数(実験1、各グループで集める数)
+NUM_SHOW_PER_GROUP = 2          # 最後の生成例で、グループごとに表示する数
+SHOW_CHARS_BASE = 60            # 実験1で表示する出力・正解の文字数
+SHOW_CHARS_GEN = 50             # 最後の生成例で表示する出力・正解の文字数
+SHOW_CHARS_CHECK = 40           # 確認4で表示する例の文字数
 
 
 # ==================== 指示データ ====================
@@ -92,7 +96,7 @@ def task_c(fake_head: str) -> tuple[str, str]:
     return f"{Q_PREFIX}{fake_head}の条文は。{A_PREFIX}", REFUSAL + EOS
 
 
-def build_sft_data() -> dict:
+def build_sft_data(LOG_FLAG: bool) -> dict:
     """条文を3つに分け、指示データ(学習用)と評価用の質問を作る。
     - SFT学習:事前学習で見た条文のうち 80%。SFT の学習に使う
     - SFT未使用:事前学習で見たが、SFT では使わない条文(20%)
@@ -102,8 +106,18 @@ def build_sft_data() -> dict:
     arts = {"事前学習で見た": [], "未学習": []}
     for i, l in enumerate(lines):
         head, body = l.split(" ", 1)
+        #最大1回だけ分割するため、要素数は最大 1 + 1 = 2 個になります。2つ目以降のスペースは分割されず、後ろの要素に残ります。
+        
         if len(body) <= MAX_BODY_CHARS:
             arts["未学習" if i % g.VAL_EVERY == g.VAL_EVERY - 1 else "事前学習で見た"].append((head, body))
+
+
+    #長さがMAX_BODY_CHARSより短い条文が事前学習で見た数は525、未学習は42件
+    if(LOG_FLAG):
+        for k, v in arts.items():
+            print("arts[{}] data length: {}".format(k, len(v)))
+
+            
     seen = arts["事前学習で見た"][:]
     rng.shuffle(seen)
     n_hold = int(len(seen) * SFT_HELDOUT_RATE)
@@ -250,7 +264,7 @@ def sanity_checks(data: dict, stoi: dict, itos: list) -> None:
     x2, y2 = encode_example(p, a, stoi, mask_prompt=False)
     n_on = (y != IGNORE).sum().item()
     n_on2 = (y2 != IGNORE).sum().item()
-    print(f"[確認4] OK:例「{(p + a).strip()[:40]}…」")
+    print(f"[確認4] OK:例「{(p + a).strip()[:SHOW_CHARS_CHECK]}…」")
     print(f"        損失がかかる文字:マスクあり {n_on}(= 回答 {len(a)} 文字)、マスクなし {n_on2}(プロンプトも含む)")
 
 
@@ -281,31 +295,31 @@ def visualize(results: dict, histories: dict) -> None:
     key = list(results)[-1]
     print(f"\n=== 生成例({key})===")
     for gname in groups + ["架空の条番号"]:
-        for item, out in results[key][gname]["例"][:2]:
+        for item, out in results[key][gname]["例"][:NUM_SHOW_PER_GROUP]:
             head = item[0] if isinstance(item, tuple) else item
             truth = item[1] if isinstance(item, tuple) else REFUSAL
             mark = "○" if out == truth else "×"
             print(f"  [{gname}] {head}の条文は。")
-            print(f"     {mark} 生成: {out[:50]}")
+            print(f"     {mark} 生成: {out[:SHOW_CHARS_GEN]}")
             if out != truth:
-                print(f"       正解: {truth[:50]}")
+                print(f"       正解: {truth[:SHOW_CHARS_GEN]}")
 
 
 def show_base_model(base: g.MiniGPT, data: dict, stoi: dict, itos: list) -> None:
-    """実験1:SFT の前のモデルに、指示の形で質問するとどうなるか。
+    """実験1:SFT の前のモデルに、指示の形で質問するとどうなるか(と、実験2の準備)。
     あわせて、事前学習と同じ形(「第N条 」の後ろを続ける)なら条文を出せるかを測る(モデルの「知識」の上限)。"""
-    print("\n=== 実験1a:事前学習と同じ形「第N条 」で書き出したとき、本文を出せるか(SFT前、greedy)===")
+    print("\n=== 実験2の準備:事前学習と同じ形「第N条 」で書き出したとき、本文を出せるか(SFT前、greedy)===")
     for gname, arts in data["groups"].items():
         arts = arts[:EVAL_N]
         outs = [answer(base, f"{h} ", stoi, itos) for h, _ in arts]
         hit = sum(o[:MATCH_CHARS] == b[:MATCH_CHARS] for o, (_, b) in zip(outs, arts)) / len(arts)
         print(f"  {gname:<10} 冒頭 {MATCH_CHARS} 文字の一致: {hit:.0%}")
-    print("\n=== 実験1b:SFT の前のモデルに、質問の形で聞いてみる(greedy)===")
+    print("\n=== 実験1:SFT の前のモデルに、質問の形で聞いてみる(greedy)===")
     for h, b in data["groups"]["SFT学習"][:NUM_SHOW]:
         prompt = task_a(h, b)[0]
         print(f"  入力: {prompt}")
-        print(f"  出力: {answer(base, prompt, stoi, itos)[:60]}")
-        print(f"  正解: {b[:60]}")
+        print(f"  出力: {answer(base, prompt, stoi, itos)[:SHOW_CHARS_BASE]}")
+        print(f"  正解: {b[:SHOW_CHARS_BASE]}")
 
 
 def main() -> None:
@@ -316,8 +330,9 @@ def main() -> None:
     base.eval()
     stoi = {c: i for i, c in enumerate(vocab)}
     pre_train, pre_val, _ = g.build_data()
-    data = build_sft_data()
 
+    LOG_FLAG = True
+    data = build_sft_data(LOG_FLAG=False)    
     sanity_checks(data, stoi, vocab)
     show_base_model(base, data, stoi, vocab)
 
@@ -341,5 +356,8 @@ def main() -> None:
     visualize(results, histories)
 
 
+    #model.train() / model.eval() │ ドロップアウトなどの振る舞いを切り替える
+    #torch.no_grad()              │ 勾配を計算しない(メモリと時間の節約)。
+    
 if __name__ == "__main__":
     main()
