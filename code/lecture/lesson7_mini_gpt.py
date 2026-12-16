@@ -23,8 +23,9 @@ import torch.nn.functional as F
 # ==================== 設定 ====================
 SEED = 0                 # 乱数のシード
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+MODELS_DIR = Path(__file__).resolve().parents[2] / "models"  # 学習したモデルの重み(Git に含めない)
 TXT_PATH = DATA_DIR / "minpo.txt"          # lesson7_prepare_data.py で作ったテキスト
-MODEL_PATH = DATA_DIR / "lesson7_mini_gpt.pt"  # 学習済みモデルの保存先
+MODEL_PATH = MODELS_DIR / "lesson7" / "lesson7_mini_gpt.pt"  # 学習済みモデルの保存先
 VAL_EVERY = 10           # 条文の10個に1個を検証用にする
 
 # モデル
@@ -223,6 +224,7 @@ def estimate_loss(model: nn.Module, data: torch.Tensor) -> float:
 
 def save_model(model: nn.Module, vocab: list[str], history: dict) -> None:
     """重み・語彙・学習履歴を保存する。"""
+    MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)  # models/lessonN/ がなければ作る
     torch.save({"state_dict": model.state_dict(), "vocab": vocab, "history": history}, MODEL_PATH)
     log.info("保存しました: %s", MODEL_PATH)
 

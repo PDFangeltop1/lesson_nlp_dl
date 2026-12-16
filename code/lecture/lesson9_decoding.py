@@ -2,7 +2,7 @@
 
 実行方法:review_nlp_dl フォルダで
     .venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson9_decoding.py
-第7回で学習・保存したミニGPT(data/lesson7_mini_gpt.pt)を読み込んで使う。学習はしない。
+第7回で学習・保存したミニGPT(models/lesson7/lesson7_mini_gpt.pt)を読み込んで使う。学習はしない。
 """
 from __future__ import annotations
 

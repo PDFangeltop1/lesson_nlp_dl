@@ -1,6 +1,6 @@
 """確認問題 応用5:温度を変えて生成し、文の様子と分布の鋭さ(エントロピー)を比べる。
 
-講義の学習済みモデル(data/lesson7_mini_gpt.pt)を使う。学習はしないので check_phase() と visualize() だけを呼ぶ。
+講義の学習済みモデル(models/lesson7/lesson7_mini_gpt.pt)を使う。学習はしないので check_phase() と visualize() だけを呼ぶ。
 """
 import sys
 from pathlib import Path

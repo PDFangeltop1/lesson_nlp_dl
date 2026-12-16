@@ -2,8 +2,8 @@
 
 実行方法:review_nlp_dl フォルダで
     .venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10_sft.py
-第7回で保存したモデル(data/lesson7_mini_gpt.pt)を読み込み、3通りの SFT を行う(合計 約5〜8分、CPU)。
-SFT 後のモデル(回答だけに損失、事前学習データを混ぜる版)を data/lesson10_sft.pt に保存する(第11回で使う)。
+第7回で保存したモデル(models/lesson7/lesson7_mini_gpt.pt)を読み込み、3通りの SFT を行う(合計 約5〜8分、CPU)。
+SFT 後のモデル(回答だけに損失、事前学習データを混ぜる版)を models/lesson10/lesson10_sft.pt に保存する(第11回で使う)。
 
 指示データの形(チャットテンプレート):
     質問 第九条の条文は。回答 成年被後見人の法律行為は、…\n
@@ -31,7 +31,7 @@ log = logging.getLogger(__name__)
 
 # ==================== 設定 ====================
 SEED = 0                        # 乱数のシード
-SFT_PATH = g.DATA_DIR / "lesson10_sft.pt"   # SFT 後のモデルの保存先
+SFT_PATH = g.MODELS_DIR / "lesson10" / "lesson10_sft.pt"   # SFT 後のモデルの保存先
 
 # --- 指示データ ---
 Q_PREFIX = "質問 "              # 質問の始まりの印
@@ -351,6 +351,7 @@ def main() -> None:
             model, histories[name] = train_phase(base, X, Y, pre_train, cfg[1], name)
         results[name] = val_phase(model, data, stoi, vocab, pre_val)
         if name == "マスクあり+混合":
+            SFT_PATH.parent.mkdir(parents=True, exist_ok=True)  # models/lessonN/ がなければ作る
             torch.save({"state_dict": model.state_dict(), "vocab": vocab}, SFT_PATH)
             log.info("保存しました: %s", SFT_PATH)
     visualize(results, histories)

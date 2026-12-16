@@ -1,5 +1,5 @@
 """第10回 基礎3(a):推論で「回答 」の空白を落とすと、SFT 後のモデルの答えがどう変わるかを調べる。
-使うモデルは講義で保存した「マスクあり+混合」の SFT モデル(data/lesson10_sft.pt)。"""
+使うモデルは講義で保存した「マスクあり+混合」の SFT モデル(models/lesson10/lesson10_sft.pt)。"""
 from __future__ import annotations
 
 import os

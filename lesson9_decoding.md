@@ -22,7 +22,7 @@
 |---|---|---|
 | `code/lecture/lesson9_decoding.py` | 4つの確認と4つの実験(分布、top-p の幅、方法の比較、KV キャッシュの速さ) | 約1分 |
 
-第7回で学習・保存したミニGPT(`data/lesson7_mini_gpt.pt`、文字単位、民法、検証 PPL 5.82)を読み込んで使います。**学習はしません。** 実行環境:Python 3.9.6、torch 2.8.0、CPU(Mac)。
+第7回で学習・保存したミニGPT(`models/lesson7/lesson7_mini_gpt.pt`、文字単位、民法、検証 PPL 5.82)を読み込んで使います。**学習はしません。** 実行環境:Python 3.9.6、torch 2.8.0、CPU(Mac)。
 
 ---
 

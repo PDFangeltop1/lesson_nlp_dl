@@ -24,7 +24,7 @@
 |---|---|---|
 | `code/lecture/lesson10_sft.py` | 4つの確認、SFT 前のモデルの観察、3通りの SFT(マスクなし・マスクあり・事前学習データを混合)と評価 | 約8分 |
 
-第7回のミニGPT(`data/lesson7_mini_gpt.pt`、文字単位、民法で事前学習、パラメータ約 198 万)を読み込み、追加で学習します。SFT 後のモデルは `data/lesson10_sft.pt` に保存し、第11回で使います。実行環境:Python 3.9.6、torch 2.8.0、CPU(Mac)。
+第7回のミニGPT(`models/lesson7/lesson7_mini_gpt.pt`、文字単位、民法で事前学習、パラメータ約 198 万)を読み込み、追加で学習します。SFT 後のモデルは `models/lesson10/lesson10_sft.pt` に保存し、第11回で使います。実行環境:Python 3.9.6、torch 2.8.0、CPU(Mac)。
 
 ---
 
