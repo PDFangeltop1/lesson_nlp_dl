@@ -202,10 +202,10 @@ if __name__ == "__main__":
 |---|---|---|
 | 講義のサンプルコード | `dir_lesson_nlp_dl/code/lecture/` | `lesson5_self_attention.py` |
 | 確認問題の解答コード | `dir_lesson_nlp_dl/code/answers/` | `lesson5_q3_scaling.py` |
-| 講義本文 | `dir_lesson_nlp_dl/` | `lesson5_self_attention.md` |
-| 確認問題の回答と解説 | `dir_lesson_nlp_dl/` | `lesson5_answers.md` |
+| 講義本文 | `dir_lesson_nlp_dl/lessons/lessonNN/` | `lessons/lesson05/lesson5_self_attention.md` |
+| 確認問題の回答と解説 | `dir_lesson_nlp_dl/lessons/lessonNN/` | `lessons/lesson05/lesson5_answers.md` |
 
-講義を追加したら、`curriculum.md` の目次にリンクを追記する。
+講義を追加したら、`README.md` の目次にリンクを追記する。
 
 ---
 
