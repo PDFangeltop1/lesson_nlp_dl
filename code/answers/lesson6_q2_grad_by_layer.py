@@ -4,8 +4,9 @@
 講義の lesson6_transformer_block.py のモデルを import し、学習せずに1バッチだけ逆伝播する。
 ※ 学習しないので train_phase は省略し、check_phase と visualize だけにしている。
 """
-import os, sys, random, torch, torch.nn.functional as F
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lecture"))
+import sys, random, torch, torch.nn.functional as F
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lecture"))  # lecture/ を足す(講義のファイルを読むため)
 import lesson6_transformer_block as T6
 L5 = T6.L5
 

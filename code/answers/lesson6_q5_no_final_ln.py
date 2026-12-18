@@ -3,8 +3,9 @@
 実行方法:review_nlp_dl フォルダで
     .venv/bin/python dir_lesson_nlp_dl/code/answers/lesson6_q5_no_final_ln.py
 """
-import os, sys, torch, torch.nn as nn
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lecture"))
+import sys, torch, torch.nn as nn
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lecture"))  # lecture/ を足す(講義のファイルを読むため)
 import lesson6_transformer_block as T6
 L5 = T6.L5
 

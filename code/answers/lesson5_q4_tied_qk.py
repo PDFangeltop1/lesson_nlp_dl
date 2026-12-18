@@ -4,10 +4,11 @@
 check_phase:ランダムな重みで、S の対称性、A の非対称性、「自分を見る」傾向を確かめる
 train_phase / val_phase:講義の定義語タスク(双方向、位置埋め込みあり)を、W_Q=W_K と通常で比べる
 """
-import math, os, random, sys
-import torch, torch.nn as nn
+import math, sys
+from pathlib import Path
+import torch
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lecture"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lecture"))  # lecture/ を足す(講義のファイルを読むため)
 import lesson5_self_attention as L5
 
 # ==================== 設定 ====================

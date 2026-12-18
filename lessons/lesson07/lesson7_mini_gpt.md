@@ -34,9 +34,11 @@
 
 ```bash
 .venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson7_prepare_data.py   # 最初に1回だけ
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson7_mini_gpt.py       # 2回目以降は保存済みモデルで評価だけ
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson7_mini_gpt.py --retrain  # 学習をやり直す
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson7_mini_gpt.py --config dir_lesson_nlp_dl/configs/lesson7/mini_gpt.yaml --retrain    # 学習する(最初の1回)
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson7_mini_gpt.py --config dir_lesson_nlp_dl/configs/lesson7/mini_gpt.yaml --overwrite  # 2回目以降は保存済みモデルで評価だけ
 ```
+
+設定(モデルの大きさ、学習のステップ数、生成の温度など)はすべて `configs/lesson7/mini_gpt.yaml` に書いてあり、コードには書いていません。結果は `data/lesson7_results/mini_gpt/result.json` に保存されます。同じ YAML でもう一度回すときは `--overwrite` を付けます。**一度回した YAML は書き換えず**、条件を変えるときは YAML をコピーして別の名前で保存します。
 
 実行環境:Python 3.9.6、torch 2.8.0、CPU(Mac)。学習 3,000 ステップで約616秒。取得したデータと学習済みモデルは `dir_lesson_nlp_dl/data/` に保存されます(Git には含めません)。
 

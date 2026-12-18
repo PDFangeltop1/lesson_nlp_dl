@@ -1,20 +1,22 @@
 """確認問題 基礎1:設定を変えたミニGPTのパラメータ数を、式と実際のモデルで比べる。
 
-学習はしないので check_phase() と visualize() だけを呼ぶ。
+実行方法:review_nlp_dl フォルダで
+    .venv/bin/python dir_lesson_nlp_dl/code/answers/lesson7_q1_param_count.py --config dir_lesson_nlp_dl/configs/lesson7_answers/q1/d256_l6_t256.yaml
+
+学習はしないので check_phase() と visualize() だけを呼ぶ。結果は data/lesson7_answers_results/q1/<YAML の名前>/ に保存する。
 """
+import logging
 import sys
 from pathlib import Path
 
 import torch.nn as nn
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lecture"))
-import lesson7_mini_gpt as g  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # code/ を足す(common を読むため)
+from common.cfg.minigpt import MiniGPT  # noqa: E402
+from common.config import setup  # noqa: E402
+from common.results import save_result  # noqa: E402
 
-VOCAB_SIZE = 904   # 講義のデータの語彙数(<unk> を含む)
-NEW_D = 256        # 変更後の D_MODEL
-NEW_LAYERS = 6     # 変更後の NUM_LAYERS
-NEW_BLOCK = 256    # 変更後の BLOCK_SIZE
-NEW_HEADS = 8      # 256 を割り切るヘッド数
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")  # 第7回のファイルと同じログの形
 
 
 def formula(V: int, d: int, L: int, T: int) -> dict:
@@ -28,13 +30,13 @@ def count(model: nn.Module) -> int:
     return sum(p.numel() for p in model.parameters())
 
 
-def check_phase() -> tuple[dict, int, int]:
-    """設定を書き換えてモデルを作り、重み共有あり・なしのパラメータ数を数える。"""
-    g.D_MODEL, g.NUM_LAYERS, g.BLOCK_SIZE, g.NUM_HEADS = NEW_D, NEW_LAYERS, NEW_BLOCK, NEW_HEADS
-    tied = g.MiniGPT(VOCAB_SIZE)
-    untied = g.MiniGPT(VOCAB_SIZE)
+def check_phase(cfg) -> tuple[dict, int, int]:
+    """YAML の設定でモデルを作り、重み共有あり・なしのパラメータ数を数える。"""
+    V, m = cfg.vocab_size, cfg.model
+    tied = MiniGPT(V, cfg)
+    untied = MiniGPT(V, cfg)
     untied.head.weight = nn.Parameter(untied.head.weight.detach().clone())  # 共有をやめる
-    return formula(VOCAB_SIZE, NEW_D, NEW_LAYERS, NEW_BLOCK), count(tied), count(untied)
+    return formula(V, m.d_model, m.num_layers, m.block_size), count(tied), count(untied)
 
 
 def visualize(parts: dict, tied: int, untied: int) -> None:
@@ -47,8 +49,11 @@ def visualize(parts: dict, tied: int, untied: int) -> None:
 
 
 def main() -> None:
-    """確認と表示を実行する。"""
-    visualize(*check_phase())
+    """確認と表示を実行し、結果を保存する。"""
+    cfg, run_dir = setup()
+    parts, tied, untied = check_phase(cfg)
+    visualize(parts, tied, untied)
+    save_result(run_dir, {"parts": parts, "formula_total": sum(parts.values()), "tied": tied, "untied": untied})
 
 
 if __name__ == "__main__":

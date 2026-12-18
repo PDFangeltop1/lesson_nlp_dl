@@ -1,70 +1,66 @@
 """第8回 応用4:学習信号の量を揃えて MLM と CLM を比べる
-実行方法:review_nlp_dl フォルダで
-    .venv/bin/python dir_lesson_nlp_dl/code/answers/lesson8_q4_fair_mlm.py
+実行方法:review_nlp_dl フォルダで。1 回に 1 つの設定を回し、最後に引数なしでまとめの表を出す
+    .venv/bin/python dir_lesson_nlp_dl/code/answers/lesson8_q4_fair_mlm.py --config dir_lesson_nlp_dl/configs/lesson8_answers/q4/1_clm.yaml
+    (2_mlm15.yaml、3_mlm40.yaml、4_mlm15_x6.7.yaml も同じように回す)
+    .venv/bin/python dir_lesson_nlp_dl/code/answers/lesson8_q4_fair_mlm.py     # まとめ
 講義の lesson8_objectives.py のモデル・学習ループ・評価をそのまま使い、
-「ステップ数」と「マスクの割合」だけを変える。CPU で約25分。
+「ステップ数」と「マスクの割合」だけを変える(評価はどれも 15% の穴)。CPU で全部で約25分。
+結果は data/lesson8_answers_results/q4/<YAML の名前>/ に保存する。
 """
 import random
 import sys
 import time
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lecture"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lecture"))  # lecture/ を足す(講義のファイルを読むため)
 import lesson8_objectives as ob  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # code/ を足す(common を読むため)
+from common.cfg.data import build_data  # noqa: E402
+from common.config import Settings, results_dir_of, setup  # noqa: E402
+from common.paths import CONFIGS_DIR  # noqa: E402
+from common.results import load_results, save_result  # noqa: E402
 
-# ==================== 設定 ====================
-BASE_STEPS = 2000         # 講義と同じステップ数
-BASE_MASK = 0.15          # 講義と同じマスクの割合(評価もこの割合で行う)
-STEP_FACTOR = 6.7         # 実験1で CLM が1ステップに使った文字数 ÷ MLM の文字数(2048/307)
-HIGH_MASK = 0.40          # マスクの割合を増やす実験の値
-SANITY_STEPS = 20         # 時間の見積もりに使うステップ数
-RUNS = {                  # 名前: (学習ステップ数, 学習時のマスクの割合)
-    "CLM(講義と同じ)": (BASE_STEPS, BASE_MASK),
-    "MLM 15%(講義と同じ)": (BASE_STEPS, BASE_MASK),
-    "MLM 40%": (BASE_STEPS, HIGH_MASK),
-    "MLM 15% ×6.7ステップ": (round(BASE_STEPS * STEP_FACTOR), BASE_MASK),
-}
+CONFIG_DIR = CONFIGS_DIR / "lesson8_answers/q4"   # まとめのモードで、結果の場所(YAML の paths.results_dir)を知るために読む YAML のフォルダ
+
 
 # ==================== 各フェーズ ====================
-def sanity_checks(train, V):
-    """短い学習で時間を測り、全体の時間を見積もる(2.5節 確認13)"""
-    ob.TRAIN_STEPS, ob.MASK_RATE = SANITY_STEPS, BASE_MASK
+def sanity_checks(train, V, cfg):
+    """短い学習で時間を測り、この設定の時間を見積もる(2.5節 確認13)"""
+    short = cfg.to_dict()
+    short["train"]["train_steps"] = cfg.sanity_steps          # 見積もり用に、ステップ数だけ短くした設定
     t0 = time.time()
-    ob.train_phase("MLM", train, V)
-    per_step = (time.time() - t0) / SANITY_STEPS
-    total = sum(s for s, _ in RUNS.values())
-    print(f"[確認] 1ステップ {per_step:.3f} 秒 → 全体の見積もり {per_step * total / 60:.0f} 分")
+    ob.train_phase(cfg.kind, train, V, Settings(short))
+    per_step = (time.time() - t0) / cfg.sanity_steps
+    print(f"[確認] 1ステップ {per_step:.3f} 秒 → この設定の見積もり {per_step * cfg.train.train_steps / 60:.0f} 分")
 
-def train_phase(train, V):
-    """設定ごとに学習し、損失を計算した文字数の合計も記録する"""
-    models, n_total = {}, {}
-    for name, (steps, rate) in RUNS.items():
-        ob.TRAIN_STEPS, ob.MASK_RATE = steps, rate
-        kind = "CLM" if name.startswith("CLM") else "MLM"
-        models[name], n = ob.train_phase(kind, train, V)
-        n_total[name] = sum(n)
-    ob.MASK_RATE = BASE_MASK        # 評価は全モデル同じ条件(15% の穴)で行う
-    return models, n_total
 
-def val_phase(models, val, V):
-    """講義と同じ評価(穴埋め・続き)。CLM の名前は講義の関数に合わせて "CLM" にする"""
-    renamed = {("CLM" if k.startswith("CLM") else k): m for k, m in models.items()}
-    return ob.val_phase(renamed, val, V - 1)
-
-def visualize(res, n_total):
+def visualize(rows):
+    """設定ごとの穴埋め・続きの正解率と、学習した文字数の合計を表にする"""
     print(f"\n{'設定':<22}{'穴埋め':>8}{'続き':>8}{'学習した文字数の合計':>14}")
-    for (k, r), n in zip(res.items(), n_total.values()):
+    for r in rows:
         f, x = r["fill"][0] / r["fill"][1], r["next"][0] / r["next"][1]
-        print(f"{k:<22}{f:>8.1%}{x:>8.1%}{n:>14,}")
+        print(f"{r['name']:<22}{f:>8.1%}{x:>8.1%}{r['n_total']:>14,}")
+
 
 def main():
-    random.seed(ob.SEED)
-    train, val, vocab = ob.g.build_data()
+    """--config があれば 1 つの設定で学習・評価して保存し、なければ保存した結果をまとめて表にする"""
+    if "--config" not in sys.argv:
+        results = load_results(results_dir_of(CONFIG_DIR))     # YAML の名前の順(1_clm, 2_mlm15, 3_mlm40, 4_mlm15_x6.7)
+        if results:
+            visualize(list(results.values()))
+        return
+    cfg, run_dir = setup()
+    random.seed(cfg.seed)
+    train, val, vocab = build_data(cfg)
     V = len(vocab) + 1                  # 最後の ID を [MASK] にする(講義と同じ)
-    sanity_checks(train, V)
-    models, n_total = train_phase(train, V)
-    res = val_phase(models, val, V)
-    visualize(res, n_total)
+    sanity_checks(train, V, cfg)
+    model, n = ob.train_phase(cfg.kind, train, V, cfg)
+    key = "CLM" if cfg.kind == "CLM" else cfg.name      # 講義の評価は "CLM" という名前で CLM と判断する
+    res = ob.val_phase({key: model}, val, V - 1, cfg)[key]
+    row = {"name": cfg.name, **res, "n_total": sum(n)}
+    visualize([row])
+    save_result(run_dir, row)
+
 
 if __name__ == "__main__":
     main()

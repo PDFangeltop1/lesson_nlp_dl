@@ -11,7 +11,6 @@
 """
 import math
 import torch, torch.nn.functional as F
-import sys
 
 # ==================== 設定 ====================
 SEED      = 0    # 乱数のシード

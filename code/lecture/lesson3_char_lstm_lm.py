@@ -1,5 +1,4 @@
 import math, torch, torch.nn as nn, torch.nn.functional as F
-import sys
 torch.manual_seed(0)
 
 text_train = (

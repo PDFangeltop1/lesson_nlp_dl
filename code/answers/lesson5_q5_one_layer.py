@@ -3,10 +3,11 @@
     .venv/bin/python dir_lesson_nlp_dl/code/answers/lesson5_q5_one_layer.py
 モデル・データ・学習は講義のコード(code/lecture/lesson5_self_attention.py)を import して使う。
 """
-import os, sys
+import sys
+from pathlib import Path
 import torch
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lecture"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lecture"))  # lecture/ を足す(講義のファイルを読むため)
 import lesson5_self_attention as L5
 
 # ==================== 設定 ====================

@@ -2,6 +2,9 @@
 入れてはいけないものが混ざっていないかを機械的に確認する。
 条文の引用は手で書かず、data/minpo.txt(e-Gov 法令API から取得)から取り出す(第10回 応用6 の関数を使う)。
 回答文と理由は自分の言葉で書いたもの。rejected は「わざと推測で補った悪い回答」で、内容は正しい法的説明ではない。
+実行方法:review_nlp_dl フォルダで
+    .venv/bin/python dir_lesson_nlp_dl/code/answers/lesson11_q8_pref_data.py --config dir_lesson_nlp_dl/configs/lesson11_answers/q8/pref_data.yaml
+JSONL は data/<YAML の out_file> に、確認の結果は data/lesson11_answers_results/q8/<YAML の名前>/ に保存する。
 """
 from __future__ import annotations
 
@@ -9,18 +12,19 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # answers/ を足す(第10回 応用6 のファイルを読むため)
 import lesson10_q6_legal_sft_data as q6  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # code/ を足す(common を読むため)
+from common.config import setup  # noqa: E402
+from common.paths import path_of  # noqa: E402
+from common.results import save_result  # noqa: E402
 
-# ==================== 設定 ====================
-OUT_PATH = q6.s.g.DATA_DIR / "lesson11_q8_pref.jsonl"   # 出力先(data/ は Git に含めない)
-CANNOT = "条文からは判断できません"                      # chosen に必ず入れる言い方
-NUM_PAIRS = 5                                         # 作る組の数
 
 
-def make_pairs(law: dict) -> list[dict]:
+def make_pairs(law: dict, cfg) -> list[dict]:
     """5組の (質問, chosen, rejected, 理由) を作る。"""
-    c = lambda h, p=None: q6.cite(law, h, p)  # noqa: E731
+    CANNOT = cfg.cannot
+    c = lambda h, p=None: q6.cite(law, h, cfg, p)  # noqa: E731
     rows = [
         ("民法541条の「相当の期間」は、具体的に何日ですか。",
          f"{c('第五百四十一条', '相手方が相当の期間を定めてその履行の催告をし、その期間内に履行がないときは、相手方は、契約の解除をすることができる。')}\n"
@@ -61,10 +65,11 @@ def make_pairs(law: dict) -> list[dict]:
     return [{"prompt": p, "chosen": cw, "rejected": rj, "reason": why} for p, cw, rj, why in rows]
 
 
-def check_phase() -> None:
+def check_phase(cfg) -> dict:
     """データを作り、確認して、JSONL に書き出す。"""
-    law = q6.load_law()
-    pairs = make_pairs(law)
+    CANNOT, NUM_PAIRS, FORBIDDEN, OUT_PATH = cfg.cannot, cfg.num_pairs, list(cfg.forbidden), path_of(cfg.paths.data_dir) / cfg.out_file
+    law = q6.load_law(cfg)
+    pairs = make_pairs(law, cfg)
     assert len(pairs) == NUM_PAIRS
     print(f"[確認1] OK:{len(pairs)} 組。条文の引用はすべて minpo.txt の本文と一致(cite の中で確認)")
     for d in pairs:
@@ -75,15 +80,16 @@ def check_phase() -> None:
         assert cite_c == cite_r
     print("[確認3] OK:各組で、chosen と rejected の根拠の条文は同じ(違いは説明の部分だけ)")
     text = json.dumps(pairs, ensure_ascii=False)
-    hit = [w for w in q6.FORBIDDEN if w in text]
+    hit = [w for w in FORBIDDEN if w in text]
     assert not hit, hit
-    print(f"[確認4] OK:出典に紛れ込んではいけない語 {q6.FORBIDDEN} は含まれない")
+    print(f"[確認4] OK:出典に紛れ込んではいけない語 {FORBIDDEN} は含まれない")
     with open(OUT_PATH, "w", encoding="utf-8") as f:
         for d in pairs:
             f.write(json.dumps(d, ensure_ascii=False) + "\n")
     print(f"保存しました: {OUT_PATH.name}\n")
     for i, d in enumerate(pairs, 1):
         print(f"--- 組{i} ---\n質問    : {d['prompt']}\nchosen  : {d['chosen']}\nrejected: {d['rejected']}\n理由    : {d['reason']}")
+    return {"n_pairs": len(pairs), "prompts": [d["prompt"] for d in pairs]}
 
 
 def visualize() -> None:
@@ -91,8 +97,9 @@ def visualize() -> None:
 
 
 def main() -> None:
-    """データを作る。"""
-    check_phase()
+    """データを作り、確認の結果を保存する。"""
+    cfg, run_dir = setup()
+    save_result(run_dir, check_phase(cfg))
     visualize()
 
 

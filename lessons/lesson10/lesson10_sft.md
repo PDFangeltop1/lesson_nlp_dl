@@ -26,6 +26,18 @@
 
 第7回のミニGPT(`models/lesson7/lesson7_mini_gpt.pt`、文字単位、民法で事前学習、パラメータ約 198 万)を読み込み、追加で学習します。SFT 後のモデルは `models/lesson10/lesson10_sft.pt` に保存し、第11回で使います。実行環境:Python 3.9.6、torch 2.8.0、CPU(Mac)。
 
+**実行方法**(`review_nlp_dl` フォルダで)。設定は 1 つずつ YAML(`configs/lesson10/sft/`)に書いてあり、1 回に 1 つの設定を回します(同時に回してかまいません)。最後に引数なしで回すと、保存した結果からまとめの表を出します。
+
+```
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10_sft.py --config dir_lesson_nlp_dl/configs/lesson10/sft/1_base.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10_sft.py --config dir_lesson_nlp_dl/configs/lesson10/sft/2_nomask.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10_sft.py --config dir_lesson_nlp_dl/configs/lesson10/sft/3_mask.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10_sft.py --config dir_lesson_nlp_dl/configs/lesson10/sft/4_mask_mix.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10_sft.py     # まとめ
+```
+
+`1_base` は SFT 前のモデル(実験1と実験2の準備も表示)、`4_mask_mix` は SFT 後のモデルを `models/lesson10/lesson10_sft.pt` に保存します。結果は `data/lesson10_results/sft/<YAML の名前>/` に保存されます。
+
 ---
 
 ## 10.1 なぜ SFT が必要か

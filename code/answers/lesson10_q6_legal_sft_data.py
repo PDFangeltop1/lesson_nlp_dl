@@ -1,46 +1,43 @@
 """第10回 応用6:予備試験の学習補助ツール用の SFT 指示データ(10 例)を JSONL で作り、
 入れてはいけないものが混ざっていないかを機械的に確認する。
-条文の引用は、手で書かずに data/minpo.txt(e-Gov 法令API から取得)から取り出す。"""
+条文の引用は、手で書かずに data/minpo.txt(e-Gov 法令API から取得)から取り出す。
+実行方法:review_nlp_dl フォルダで
+    .venv/bin/python dir_lesson_nlp_dl/code/answers/lesson10_q6_legal_sft_data.py --config dir_lesson_nlp_dl/configs/lesson10_answers/q6/legal_sft_data.yaml
+JSONL は data/<YAML の out_file> に、確認の結果は data/lesson10_answers_results/q6/<YAML の名前>/ に保存する。
+"""
 from __future__ import annotations
 
 import json
-import os
 import re
 import sys
+from pathlib import Path
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lecture"))
-import lesson10_sft as s  # noqa: E402
-
-# ==================== 設定 ====================
-OUT_PATH = s.g.DATA_DIR / "lesson10_q6_sft.jsonl"   # 出力先(data/ は Git に含めない)
-LAW = "民法"                                        # 対象の法令名
-SYSTEM = ("あなたは司法試験予備試験の学習と条文調査を補助するアシスタントです。"
-          "回答には必ず根拠の条文(法令名・条番号・本文)を示し、条文から判断できないことは"
-          "「条文からは判断できない」と答えて推測で補いません。個別の事件についての法律相談には応じません。")
-NOT_IN_LAW = "該当する条文は見つかりません。"
-CANNOT = "条文からは判断できません。"
-CONSULT = "個別の事件についての法律相談には応じられません。"
-FORBIDDEN = ["予備校", "基本書", "答練", "解答例", "模範答案"]   # 出典に紛れ込んではいけない語(簡易チェック)
-EXPECTED = {"根拠": 6, "判断できない": 2, "相談": 1, "存在しない": 1}  # 種類ごとの例の数
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # code/ を足す(common を読むため)
+from common.config import setup  # noqa: E402
+from common.paths import path_of  # noqa: E402
+from common.results import save_result  # noqa: E402
+from common.cfg.legal_sft import build_sft_data  # noqa: E402  第10回の部品
 
 
-def load_law() -> dict:
+
+def load_law(cfg) -> dict:
     """条番号 → 本文 の辞書を作る。"""
-    lines = s.g.TXT_PATH.read_text(encoding="utf-8").splitlines()
+    lines = path_of(cfg.paths.law_txt).read_text(encoding="utf-8").splitlines()
     return {l.split(" ", 1)[0]: l.split(" ", 1)[1] for l in lines}
 
 
-def cite(law: dict, head: str, part: str | None = None) -> str:
+def cite(law: dict, head: str, cfg, part: str | None = None) -> str:
     """条文を引用する。part を指定したら、本文にその文字列がそのまま含まれることを確かめる。"""
     body = law[head]
     text = body if part is None else part
     assert text in body, f"{head} の本文に「{text[:20]}…」がありません"
-    return f"【根拠】{LAW}{head}「{text}」"
+    return f"【根拠】{cfg.law}{head}「{text}」"
 
 
-def make_examples(law: dict) -> list[dict]:
+def make_examples(law: dict, cfg) -> list[dict]:
     """10 例の指示データを作る(説明文は自分の言葉で書いたもの)。"""
-    c = lambda h, p=None: cite(law, h, p)  # noqa: E731
+    SYSTEM, NOT_IN_LAW, CANNOT, CONSULT = cfg.system, cfg.not_in_law, cfg.cannot, cfg.consult
+    c = lambda h, p=None: cite(law, h, cfg, p)  # noqa: E731
     ex = [
         ("根拠", "民法で、催告をして契約を解除するための要件は何ですか。",
          f"{c('第五百四十一条')}\n"
@@ -84,8 +81,9 @@ def make_examples(law: dict) -> list[dict]:
                                      {"role": "assistant", "content": a}]} for t, q, a in ex]
 
 
-def check_phase(examples: list[dict], law: dict) -> None:
+def check_phase(examples: list[dict], law: dict, cfg) -> dict:
     """入れてはいけないものが混ざっていないか、形式が正しいかを確かめる。"""
+    EXPECTED, LAW, FORBIDDEN = cfg.expected.to_dict(), cfg.law, list(cfg.forbidden)
     counts = {k: sum(e["type"] == k for e in examples) for k in EXPECTED}
     assert counts == EXPECTED, counts
     print(f"[確認1] OK:種類ごとの数 {counts}")
@@ -106,15 +104,17 @@ def check_phase(examples: list[dict], law: dict) -> None:
     hit = [w for w in FORBIDDEN if w in text]
     assert not hit, hit
     print(f"[確認4] OK:教材を示す語 {FORBIDDEN} を含まない(簡易チェック。最後は目で確認する)")
-    sft_eval = {h for k in ["SFT未使用", "未学習"] for h, _ in s.build_sft_data(LOG_FLAG=False)["groups"][k]}
+    sft_eval = {h for k in ["SFT未使用", "未学習"] for h, _ in build_sft_data(cfg, LOG_FLAG=False)["groups"][k]}
     used = {h for h, _ in re.findall(rf"【根拠】{LAW}(第[^「]+)「([^」]+)」", text)}
     overlap = sorted(used & sft_eval)
     assert not overlap, f"講義の評価用の条文と重なっています: {overlap}"
     print(f"[確認5] OK:引用した条番号 {len(used)} 個は、講義の評価用の条文(SFT未使用・未学習 {len(sft_eval)} 条)と重ならない")
+    return {"counts": counts, "n_cite": n_cite, "used": sorted(used)}
 
 
-def visualize(examples: list[dict]) -> None:
+def visualize(examples: list[dict], cfg) -> None:
     """JSONL に保存し、全例を表示する。"""
+    OUT_PATH = path_of(cfg.paths.data_dir) / cfg.out_file
     with open(OUT_PATH, "w", encoding="utf-8") as f:
         for e in examples:
             f.write(json.dumps(e, ensure_ascii=False) + "\n")
@@ -125,10 +125,12 @@ def visualize(examples: list[dict]) -> None:
 
 def main() -> None:
     """指示データを作り、確認して保存する。"""
-    law = load_law()
-    examples = make_examples(law)
-    check_phase(examples, law)
-    visualize(examples)
+    cfg, run_dir = setup()
+    law = load_law(cfg)
+    examples = make_examples(law, cfg)
+    result = check_phase(examples, law, cfg)
+    visualize(examples, cfg)
+    save_result(run_dir, result)
 
 
 if __name__ == "__main__":

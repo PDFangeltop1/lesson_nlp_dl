@@ -445,6 +445,21 @@ rejected: 【根拠】民法第七百七十条「その他婚姻を継続し難�
 | `code/answers/lesson11_q8_pref_data.py` | 応用8:好みのデータ5組を作り、4つの確認をして JSONL に保存する | 1秒 |
 | `code/answers/lesson11_q4_dropout.py` | 基礎4:eval と train の方策で、DPO の step 0 の損失を比べる(講義の SFT モデル `models/lesson11/lesson11_sft_mask.pt` を使う) | 約1分 |
 
+実行方法(`review_nlp_dl` フォルダで)。設定は `configs/lesson11_answers/` の YAML に書いてあります。q6 と q7 は 1 回に 1 つの設定を回し(同時に回してよい)、最後に引数なしでまとめの表を出します。
+
+```
+.venv/bin/python dir_lesson_nlp_dl/code/answers/lesson11_q1_q3_bt_dpo.py --config dir_lesson_nlp_dl/configs/lesson11_answers/q1_q3/bt_dpo.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/answers/lesson11_q4_dropout.py --config dir_lesson_nlp_dl/configs/lesson11_answers/q4/dropout.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/answers/lesson11_q5_length_bias.py --config dir_lesson_nlp_dl/configs/lesson11_answers/q5/length_bias.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/answers/lesson11_q6_dpo_sft.py --config dir_lesson_nlp_dl/configs/lesson11_answers/q6/1_start.yaml        (2_alpha0.0.yaml、3_alpha1.0.yaml も)
+.venv/bin/python dir_lesson_nlp_dl/code/answers/lesson11_q6_dpo_sft.py                                    # まとめ
+.venv/bin/python dir_lesson_nlp_dl/code/answers/lesson11_q7_rm_generalize.py --config dir_lesson_nlp_dl/configs/lesson11_answers/q7/1_lecture.yaml   (2_steps100、3_lr3e-5、4_value_only、5_sft_body も)
+.venv/bin/python dir_lesson_nlp_dl/code/answers/lesson11_q7_rm_generalize.py                              # まとめ
+.venv/bin/python dir_lesson_nlp_dl/code/answers/lesson11_q8_pref_data.py --config dir_lesson_nlp_dl/configs/lesson11_answers/q8/pref_data.yaml
+```
+
+結果は `data/lesson11_answers_results/<問題>/<YAML の名前>/` に保存されます。
+
 `lesson11_q1_q3_bt_dpo.py` の出力(全件):
 
 ```

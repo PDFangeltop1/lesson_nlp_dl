@@ -8,10 +8,11 @@
 実行方法:review_nlp_dl フォルダで
     .venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson6_transformer_block.py
 """
-import math, os, sys
-import torch, torch.nn as nn, torch.nn.functional as F
+import sys
+from pathlib import Path
+import torch, torch.nn as nn
 
-sys.path.insert(0, os.path.dirname(__file__))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lecture"))  # lecture/ を足す(講義のファイルを読むため)
 import lesson5_self_attention as L5            # データと第5回のモデルを使う
 from lesson6_components import MultiHeadAttention, FFN
 

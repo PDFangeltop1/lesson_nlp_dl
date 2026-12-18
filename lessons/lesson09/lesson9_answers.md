@@ -1,5 +1,13 @@
 # 第9回 確認問題の回答と解説
 
+回答のコードは `code/answers/lesson9_q*.py`、設定は `configs/lesson9_answers/q1〜q6/` の YAML です(1つの設定に1つの YAML)。`review_nlp_dl` フォルダで、例えば次のように回します。
+
+```bash
+.venv/bin/python dir_lesson_nlp_dl/code/answers/lesson9_q1_temperature_limit.py --config dir_lesson_nlp_dl/configs/lesson9_answers/q1/temperature_limit.yaml
+```
+
+応用4(ビームの幅 `q4/width1〜8.yaml`)と応用5(温度 `q5/temp0.2〜1.5.yaml`)は、設定ごとに1回ずつ回し(同時に回してかまいません)、最後に `--config` なしで回すと、保存した結果をまとめて表にします。結果は `data/lesson9_answers_results/<問題>/<YAML の名前>/result.json` に保存されます。
+
 ## 基礎1(温度の極限)
 
 ### あなたの回答

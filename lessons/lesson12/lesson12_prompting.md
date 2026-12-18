@@ -32,6 +32,17 @@
 
 実行環境:Python 3.9.6、torch 2.8.0、CPU(Mac)。生成はすべて greedy で、同じコードを2回実行して、時間以外の出力が一致することを確かめています。
 
+**実行方法**(`review_nlp_dl` フォルダで)。設定は実験ごとに YAML(`configs/lesson12/prompting/`)に書いてあり、`experiment` で実験を選びます(`formats`:実験1、`icl`:実験2、`template`:実験3)。1 回に 1 つの実験を回し(同時に回してかまいません)、最後に引数なしで回すと、保存した結果から3つの表を出します。
+
+```
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson12_prompting.py --config dir_lesson_nlp_dl/configs/lesson12/prompting/1_formats.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson12_prompting.py --config dir_lesson_nlp_dl/configs/lesson12/prompting/2_icl.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson12_prompting.py --config dir_lesson_nlp_dl/configs/lesson12/prompting/3_template.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson12_prompting.py     # まとめ
+```
+
+どの実験でも、最初に4つの確認を表示します。結果は `data/lesson12_results/prompting/<YAML の名前>/` に保存されます。SFT モデルがまだないときは、先に 1 つだけ回して作ってから、残りを同時に回してください。
+
 > **Claude API での実験について**:この回は、新しいライブラリと API キーを使わない方針で、ミニGPTだけで実験します。CoT のように大きなモデルでしか起きない現象は、説明と、論文で報告されている結果で扱います。Claude API を使った実験は、ロードマップの段階1(Claude API に慣れる)で行います。
 
 ---

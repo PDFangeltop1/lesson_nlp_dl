@@ -30,6 +30,19 @@
 
 第7回のミニGPT(`models/lesson7/lesson7_mini_gpt.pt`、文字単位、パラメータ約 198 万)から、第10回と同じ「マスクあり」の SFT をして、`models/lesson11/lesson11_sft_mask.pt` に保存します(2回目からは読み込みます)。実行環境:Python 3.9.6、torch 2.8.0、CPU(Mac)。シードは 0 の1通りだけです。同じコードを2回実行し、時間以外の出力がすべて一致することを確かめています。
 
+**実行方法**(`review_nlp_dl` フォルダで)。設定は 1 つずつ YAML(`configs/lesson11/rlhf_dpo/`)に書いてあり、`method` で何をするかを決めます(`start`:SFT モデルをそのまま評価、`sft`:SFT 継続、`dpo`:DPO、`reward_model`:報酬モデルと Best-of-N)。1 回に 1 つの設定を回し(同時に回してかまいません)、最後に引数なしで回すと、保存した結果からまとめの表を出します。
+
+```
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson11_rlhf_dpo.py --config dir_lesson_nlp_dl/configs/lesson11/rlhf_dpo/1_start.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson11_rlhf_dpo.py --config dir_lesson_nlp_dl/configs/lesson11/rlhf_dpo/2_sft_continue.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson11_rlhf_dpo.py --config dir_lesson_nlp_dl/configs/lesson11/rlhf_dpo/3_dpo_beta0.1.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson11_rlhf_dpo.py --config dir_lesson_nlp_dl/configs/lesson11/rlhf_dpo/4_dpo_beta0.5.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson11_rlhf_dpo.py --config dir_lesson_nlp_dl/configs/lesson11/rlhf_dpo/5_reward_model.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson11_rlhf_dpo.py     # まとめ
+```
+
+出発点の SFT モデル(`models/lesson11/lesson11_sft_mask.pt`)がまだないときは、先に 1 つだけ回して作ってから、残りを同時に回してください。どの設定でも、最初に同じ好みのデータを作り、5つの確認を表示します。結果は `data/lesson11_results/rlhf_dpo/<YAML の名前>/` に保存されます。
+
 > **なぜ第10回の保存モデル(`lesson10_sft.pt`)を使わないのか**:あれは「マスクあり+混合」のモデルで、条文を答える力(課題A の正解率)が 3% しかありません。好みのデータで「正しい条文」と「間違った条文」を比べるには、ある程度正解できるモデルの方が観察しやすいので、混合なしの「マスクあり」(第10回で SFT学習 グループの正解率 30%)を使います。
 
 ---
@@ -278,7 +291,7 @@ $\log \pi_\theta(y \mid x)$ は、第10回の SFT の損失と同じ計算で、
 def seq_logprob(model, x, y):
     logits, _ = model(x)                                   # (B, T, V)
     logp = F.log_softmax(logits, dim=-1)                   # (B, T, V)
-    mask = y != s.IGNORE                                   # (B, T)  回答の位置だけ True
+    mask = y != IGNORE                                   # (B, T)  回答の位置だけ True
     tok = logp.gather(-1, y.clamp(min=0).unsqueeze(-1)).squeeze(-1)   # (B, T) 正解の文字の対数確率
     return (tok * mask).sum(-1)                            # (B,)   回答全体の log π
 ```

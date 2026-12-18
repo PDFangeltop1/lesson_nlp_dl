@@ -1,12 +1,17 @@
-"""第10回 基礎2:指示データを何エポック学習したかを計算する。"""
+"""第10回 基礎2:指示データを何エポック学習したかを計算する。
+実行方法:review_nlp_dl フォルダで
+    .venv/bin/python dir_lesson_nlp_dl/code/answers/lesson10_q2_epochs.py --config dir_lesson_nlp_dl/configs/lesson10_answers/q2/epochs.yaml
+結果は data/lesson10_answers_results/q2/<YAML の名前>/ に保存する。
+"""
 from __future__ import annotations
 
-# ==================== 設定 ====================
-NUM_EXAMPLES = 990      # 指示データの数(A 420 + B 420 + C 150)
-BATCH_SIZE = 32         # 1ステップのバッチの例数
-NUM_STEPS = 800         # 学習ステップ数
-MIX_RATE = 0.5          # 混合の設定で、バッチのうち事前学習データにする割合
-WRONG_EXAMPLES = 900    # 解答で使われていた数(比較用)
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # code/ を足す(common を読むため)
+from common.config import setup  # noqa: E402
+from common.results import save_result  # noqa: E402
+
 
 
 def epochs(n_examples: int, batch: float, steps: int) -> float:
@@ -14,14 +19,17 @@ def epochs(n_examples: int, batch: float, steps: int) -> float:
     return batch * steps / n_examples
 
 
-def check_phase() -> None:
+def check_phase(cfg) -> dict:
     """(a)(b) を計算する。"""
+    NUM_EXAMPLES, BATCH_SIZE, NUM_STEPS = cfg.num_examples, cfg.batch_size, cfg.num_steps
+    MIX_RATE, WRONG_EXAMPLES = cfg.mix_rate, cfg.wrong_examples
     a = epochs(NUM_EXAMPLES, BATCH_SIZE, NUM_STEPS)
     b = epochs(NUM_EXAMPLES, BATCH_SIZE * (1 - MIX_RATE), NUM_STEPS)
     w = epochs(WRONG_EXAMPLES, BATCH_SIZE, NUM_STEPS)
     print(f"(a) {BATCH_SIZE}×{NUM_STEPS}/{NUM_EXAMPLES} = {a:.2f} エポック")
     print(f"(b) {BATCH_SIZE * (1 - MIX_RATE):.0f}×{NUM_STEPS}/{NUM_EXAMPLES} = {b:.2f} エポック")
     print(f"参考:データ数を {WRONG_EXAMPLES} とすると {w:.2f} エポック")
+    return {"a": a, "b": b, "wrong": w}
 
 
 def visualize() -> None:
@@ -29,8 +37,9 @@ def visualize() -> None:
 
 
 def main() -> None:
-    """計算を実行する。"""
-    check_phase()
+    """計算を実行して保存する。"""
+    cfg, run_dir = setup()
+    save_result(run_dir, check_phase(cfg))
     visualize()
 
 

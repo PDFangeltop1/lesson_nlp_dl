@@ -4,6 +4,9 @@
   合計の log π で比べた好みの正解率(講義と同じ)
   文字あたりの平均 log π で比べた好みの正解率(長さの効果を除いたもの)
 を比べる。
+実行方法:review_nlp_dl フォルダで
+    .venv/bin/python dir_lesson_nlp_dl/code/answers/lesson11_q5_length_bias.py --config dir_lesson_nlp_dl/configs/lesson11_answers/q5/length_bias.yaml
+結果は data/lesson11_answers_results/q5/<YAML の名前>/ に保存する。
 """
 from __future__ import annotations
 
@@ -12,23 +15,22 @@ from pathlib import Path
 
 import torch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lecture"))
-import lesson7_mini_gpt as g  # noqa: E402
-import lesson10_sft as s  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lecture"))  # lecture/ を足す(講義のファイルを読むため)
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # code/ を足す(common を読むため)
+from common.config import setup  # noqa: E402
+from common.results import save_result  # noqa: E402
 import lesson11_rlhf_dpo as L  # noqa: E402
+from common.cfg.legal_sft import IGNORE  # noqa: E402  第10回の部品
+from common.cfg.preference import encode_pairs, seq_logprob  # noqa: E402  第11回の部品
 
-# ==================== 設定 ====================
-EVAL_N = L.EVAL_N          # 講義と同じく、train は先頭 60 組、held は 60 組
-NUM_SHOW = 3               # 合計では負けるが平均では勝つ組を表示する数
-SHOW_CHARS = 30            # 例を表示する文字数
 
 
 @torch.no_grad()
-def scores(model, pairs: list, stoi: dict) -> dict:
+def scores(model, pairs: list, stoi: dict, cfg) -> dict:
     """各組の chosen・rejected の 合計 log π、文字数を返す。"""
-    xc, yc, xr, yr = L.encode_pairs(pairs, stoi)
-    return {"sum_c": L.seq_logprob(model, xc, yc), "sum_r": L.seq_logprob(model, xr, yr),
-            "len_c": (yc != s.IGNORE).sum(-1).float(), "len_r": (yr != s.IGNORE).sum(-1).float()}
+    xc, yc, xr, yr = encode_pairs(pairs, stoi, cfg)
+    return {"sum_c": seq_logprob(model, xc, yc), "sum_r": seq_logprob(model, xr, yr),
+            "len_c": (yc != IGNORE).sum(-1).float(), "len_r": (yr != IGNORE).sum(-1).float()}
 
 
 def rate(mask: torch.Tensor, win: torch.Tensor) -> str:
@@ -38,18 +40,14 @@ def rate(mask: torch.Tensor, win: torch.Tensor) -> str:
     return f"{k:>2}/{n:<2} ({k / n:.0%})" if n else "  -  "
 
 
-def check_phase() -> None:
+def check_phase(cfg) -> dict:
     """長さで分けて、合計と平均の好みの正解率を比べる。"""
-    base, vocab, _ = g.load_model()
-    stoi = {c: i for i, c in enumerate(vocab)}
-    pre_train, _, _ = g.build_data()
-    data = s.build_sft_data(LOG_FLAG=False)
-    sft = L.get_sft_model(base, data, stoi, pre_train)
-    torch.manual_seed(L.SEED)
-    pref = L.build_pref_data(sft, data, stoi, vocab)
+    EVAL_N, NUM_SHOW, SHOW_CHARS = cfg.eval.n, cfg.q_num_show, cfg.q_show_chars   # 講義と同じく、train は先頭 60 組、held は 60 組
+    _, _, stoi, _, _, sft, pref = L.prepare(cfg)        # 講義と同じ SFT モデルと好みのデータ
+    out = {}
     for key in ["train", "held"]:
         pairs = pref[key][:EVAL_N]
-        sc = scores(sft, pairs, stoi)
+        sc = scores(sft, pairs, stoi, cfg)
         win_sum = sc["sum_c"] > sc["sum_r"]
         win_avg = sc["sum_c"] / sc["len_c"] > sc["sum_r"] / sc["len_r"]
         short = sc["len_r"] < sc["len_c"]
@@ -59,12 +57,14 @@ def check_phase() -> None:
         for name, m in [("rejected の方が短い", short), ("rejected の方が長いか同じ", ~short), ("全体", all_)]:
             print(f"{name:<22}{rate(m, win_sum):>18}{rate(m, win_avg):>18}")
         flip = (~win_sum & win_avg).nonzero().flatten().tolist()
+        out[key] = {"win_sum": win_sum.float().mean().item(), "win_avg": win_avg.float().mean().item(), "n_flip": len(flip)}
         print(f"合計では負け、平均では勝つ組:{len(flip)} 組(うち {min(NUM_SHOW, len(flip))} 組を表示)")
         for i in flip[:NUM_SHOW]:
             head, _, c, r = pairs[i]
             print(f"  {head}  chosen {int(sc['len_c'][i])}文字 合計 {sc['sum_c'][i]:.1f} 平均 {sc['sum_c'][i] / sc['len_c'][i]:.3f}"
                   f" / rejected {int(sc['len_r'][i])}文字 合計 {sc['sum_r'][i]:.1f} 平均 {sc['sum_r'][i] / sc['len_r'][i]:.3f}")
             print(f"     chosen  : {c.strip()[:SHOW_CHARS]}\n     rejected: {r.strip()[:SHOW_CHARS]}")
+    return out
 
 
 def visualize() -> None:
@@ -72,8 +72,9 @@ def visualize() -> None:
 
 
 def main() -> None:
-    """実験を実行する。"""
-    check_phase()
+    """実験を実行して保存する。"""
+    cfg, run_dir = setup()
+    save_result(run_dir, check_phase(cfg))
     visualize()
 
 

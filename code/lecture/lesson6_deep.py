@@ -3,8 +3,9 @@ lesson6_transformer_block.py のモデルを使い、層の数だけ増やす。
 実行方法:review_nlp_dl フォルダで
     .venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson6_deep.py
 """
-import os, sys, torch
-sys.path.insert(0, os.path.dirname(__file__))
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lecture"))  # lecture/ を足す(講義のファイルを読むため)
 import lesson6_transformer_block as T6
 L5 = T6.L5
 

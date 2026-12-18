@@ -26,32 +26,36 @@
 | ファイル | 内容 | 実行時間(MPS) |
 |---|---|---|
 | `code/lecture/lesson10b_qwen_sft.py` | データの作成と確認、SFT(3 設定)、評価(5 設定)、結果の表 | 1 設定ずつ:学習 42〜52 分+評価 約 2 分。表の表示だけなら約 1 分 |
-| `configs/lesson10b.yaml` | 実験の設定(学習率、エポック、評価の問題数など 35 項目) | (実行時に読み込む) |
+| `configs/lesson10b/qwen_sft/*.yaml` | 実験の設定。1 設定 1 ファイル(5 つ)。学習率、エポック、評価の問題数など | (実行時に読み込む) |
 | `code/lecture/lesson10b_mps_check.py` | MPS の勾配の異常の切り分け(3 つの形を 100 ステップずつ) | 1 つの形で 3〜10 分 |
 
-実行方法(`review_nlp_dl` フォルダで):
+実行方法(`review_nlp_dl` フォルダで)。オープンモデルなので、1 回の実行で 1 つの設定だけにし、同時に回しません。
 
 ```
-# 1つの設定を学習・評価して保存する(1回の実行で1つの設定だけ)
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py one 事前学習のみ
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py one Instruct版
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py one マスクなし
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py one マスクあり
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py one マスクあり+混合
+# 1つの設定を学習(学習済みのモデルがあれば読み込んで学習を飛ばす)・評価して保存する
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/1_base.yaml        # 事前学習のみ
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/2_instruct.yaml    # Instruct版
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/3_nomask.yaml      # マスクなし
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/4_mask.yaml        # マスクあり
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/5_mask_mix.yaml    # マスクあり+混合
 # 保存した全設定の結果を読み込んで、表を表示する
 .venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py
+# 最初の 10 ステップだけ学習して、時間とメモリを測る(保存しない)
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py measure --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/4_mask.yaml
+# MPS の勾配の異常の切り分け(今の形 / A / B のどれか1つ)
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_mps_check.py 今の形 --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/4_mask.yaml
 ```
 
-- 実験の設定は、コードではなく `configs/lesson10b.yaml` に書いてあり、実行するときに読み込みます。値を変えて試すときは、YAML をコピーして値を直し、`--config` で指定します(元の YAML は講義の結果を出した設定なので、書き換えないでください)。
+- 実験の設定は、コードではなく YAML に書いてあります。`setting` でどのモデルを評価・学習するかを決め、`save_dir` に学習したモデルの保存先(`models/` の下)を書きます。値を変えて試すときは、YAML をコピーして値と `name`・`save_dir` を直し、`--config` で指定します(講義の結果を出した YAML は書き換えないでください)。
 
 ```
-cp dir_lesson_nlp_dl/configs/lesson10b.yaml dir_lesson_nlp_dl/configs/lesson10b_epoch6.yaml   # train.epochs を 6 に直す
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py one マスクあり --config dir_lesson_nlp_dl/configs/lesson10b_epoch6.yaml
+cp dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/4_mask.yaml dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/6_mask_epoch6.yaml   # train.epochs を 6 に、name を「マスクあり ep6」に、save_dir を lesson10b/lesson10b_models/マスクあり_ep6 に直す
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/6_mask_epoch6.yaml
 ```
 
-- 読み込むときに、項目の過不足と型を確かめます。PyYAML では `1e-5` のように小数点のない指数表記は文字列として読まれるので、`1.0e-5` と書きます(`1e-5` と書くとエラーで止まります)。
-- YAML 化した後に学習した結果の JSON には、使った設定(`config`)と YAML のパスも保存されます。講義の結果の JSON は YAML 化の前に作ったので、設定は入っていません(値は今の `configs/lesson10b.yaml` と同じです)。
-- 評価の結果は `data/lesson10b_results/<設定名>.json` に保存します。
+- `save_dir` にモデルがあると、学習せずにそれを読み込みます。そのモデルを学習したときの設定(モデルのフォルダの `train_info.json`)が今の YAML と違うときは、別のモデルを読んでしまわないよう、エラーで止まります。
+- PyYAML では `1e-5` のように小数点のない指数表記は文字列として読まれるので、`1.0e-5` と書きます(`1e-5` と書くとエラーで止まります)。
+- 評価の結果は `data/lesson10b_results/qwen_sft/<YAML の名前>/` に、使った設定といっしょに保存します。YAML に分ける前の結果は `data/lesson10b_results/<設定名>.json` に残してあります(値は今の YAML と同じ)。もとの 1 つの YAML `configs/lesson10b.yaml` も、講義の結果を出した設定として残してあります。
 - 学習したモデルは、マスクありを `models/lesson10b/lesson10b_sft_mask/`(第11回の補講で使います)に、ほかの設定を `models/lesson10b/lesson10b_models/<設定名>/` に保存します(1 つ約 2GB)。
 - モデルの重みは Hugging Face のキャッシュに置き、リポジトリには入れません。
 
@@ -116,7 +120,7 @@ BPE(Byte Pair Encoding)は、よく出る文字の並びを1つのトークン�
 
 ### 学習の設定
 
-`configs/lesson10b.yaml` の項目名を括弧に書きます。
+YAML(`configs/lesson10b/qwen_sft/`)の項目名を括弧に書きます。
 
 | 項目 | 値 | 理由 |
 |---|---|---|
@@ -222,13 +226,13 @@ Qwen2.5 の語彙は約 15 万です。バッチ 8 例 × 長さ約 200 トー�
 ②で mask を渡さなくてよい理由は、次の節で説明します。③の「計算し直し」が実際に働いたのは、全部の学習で 2 回(マスクあり+混合)だけでした(10b.4 節)。
 
 ```python
-def token_loss(model, ids, lab, att):
-    h = model.model(input_ids=ids, attention_mask=None if NO_TRAIN_MASK else att).last_hidden_state[:, :-1]
+def token_loss(model, ids, lab, att, cfg):
+    h = model.model(input_ids=ids, attention_mask=None if cfg.train.no_train_mask else att).last_hidden_state[:, :-1]
     y = lab[:, 1:]
-    pos = (y != s.IGNORE).any(0).nonzero().flatten().tolist()   # バッチのどれかの例でラベルのある位置
+    pos = (y != IGNORE).any(0).nonzero().flatten().tolist()   # バッチのどれかの例でラベルのある位置
     lo, hi = pos[0], pos[-1] + 1
     logits = model.lm_head(h[:, lo:hi]).float()                   # その範囲をスライスで取り出す
-    return F.cross_entropy(logits.reshape(-1, logits.size(-1)), y[:, lo:hi].reshape(-1), ignore_index=s.IGNORE)
+    return F.cross_entropy(logits.reshape(-1, logits.size(-1)), y[:, lo:hi].reshape(-1), ignore_index=IGNORE)
 ```
 
 スライスで取り出す範囲には、ほかの例の詰め物の位置なども含まれます。それらのラベルは IGNORE(-100)なので、損失には効きません。
@@ -833,10 +837,10 @@ SFT が文章の書き方をどう変えたかを、3 つの書き出しの続�
 10b.5 節の4で、「枝番号の形なら拒否」という近道の可能性を挙げました。保存したモデル(`models/lesson10b/lesson10b_sft_mask/` など)を使って、SFT学習のグループの**枝番号の条文 35 条すべて**に課題A の質問をし、拒否した割合を測ってください。枝番号でない SFT学習の条文から 35 条選んだ場合と比べて、近道の可能性について何が言えますか。(学習はせず、評価だけです。)
 
 **応用2(エポック数と記憶)**
-SFT のエポック数を 3 から 6 に増やしたら、課題A の正解率、正解の本文の損失(SFT学習 / SFT未使用)、忘却の損失は、それぞれどう変わると予想しますか。理由とともに答えてください。実際に試す場合は、`configs/lesson10b.yaml` をコピーして `train.epochs` を 6 にし、`--config` で指定して、1 つの設定だけ(マスクあり)にし、学習に約 90 分かかることに注意してください。
+SFT のエポック数を 3 から 6 に増やしたら、課題A の正解率、正解の本文の損失(SFT学習 / SFT未使用)、忘却の損失は、それぞれどう変わると予想しますか。理由とともに答えてください。実際に試す場合は、`configs/lesson10b/qwen_sft/4_mask.yaml` をコピーして `train.epochs` を 6 にし、`name` と `save_dir` も新しい名前に直して `--config` で指定し、学習に約 90 分かかることに注意してください。
 
 **応用3(Instruct 版の拒否しすぎ)**
-Instruct 版は、答えるべき質問の 73〜100% を拒否しました。システムプロンプトから拒否の言い方の指示を除いたら、正解率と拒否の割合はどう変わると予想しますか。`INSTRUCT_SYSTEM` を変えて試してください(評価だけなので、数分で終わります)。
+Instruct 版は、答えるべき質問の 73〜100% を拒否しました。システムプロンプトから拒否の言い方の指示を除いたら、正解率と拒否の割合はどう変わると予想しますか。`instruct_system` を変えて試してください(評価だけなので、数分で終わります)。
 
 **応用4(1 例ずつ計算したときの異常)**
 10b.3 節で、1 例ずつ計算した場合には、スライス+mask なしでも勾配の異常が出たことを書きました。`lesson10b_mps_check.py` に「1 例ずつ勾配をためる」形を加えて、100 ステップでの異常の回数を測ってください。同じ形を CPU で(数ステップだけ)計算したら、どうなると予想しますか。

@@ -1,4 +1,8 @@
-"""第9回 基礎2:top-p と top-k を手計算の例で確かめ、cumsum >= p で捨てる誤った実装と比べる。"""
+"""第9回 基礎2:top-p と top-k を手計算の例で確かめ、cumsum >= p で捨てる誤った実装と比べる。
+実行方法:review_nlp_dl フォルダで
+    .venv/bin/python dir_lesson_nlp_dl/code/answers/lesson9_q2_top_p_by_hand.py --config dir_lesson_nlp_dl/configs/lesson9_answers/q2/top_p_by_hand.yaml
+結果は data/lesson9_answers_results/q2/<YAML の名前>/ に保存する。
+"""
 from __future__ import annotations
 
 import sys
@@ -7,16 +11,11 @@ from pathlib import Path
 import torch
 import torch.nn.functional as F
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lecture"))
-from lesson9_decoding import top_k_filter, top_p_filter  # noqa: E402  講義の実装をそのまま使う
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # code/ を足す(common を読むため)
+from common.config import setup  # noqa: E402
+from common.results import save_result  # noqa: E402
+from common.cfg.decoding import top_k_filter, top_p_filter  # noqa: E402  第9回の部品
 
-TOKENS = ["A", "B", "C", "D", "E"]                 # トークン名
-PROBS_AB = [0.50, 0.25, 0.15, 0.06, 0.04]          # (a)(b) の確率
-PROBS_C = [0.95, 0.02, 0.015, 0.01, 0.005]         # (c) の確率(1位が 0.95。残りは合計 0.05 になる適当な値)
-P_A = 0.8                                          # (a) の p
-K_B = 2                                            # (b) の k
-P_C = 0.9                                          # (c) の p
-TOL = 1e-6                                         # 確率の比較の許容誤差
 
 
 def top_p_filter_buggy(logits: torch.Tensor, p: float) -> torch.Tensor:
@@ -28,15 +27,16 @@ def top_p_filter_buggy(logits: torch.Tensor, p: float) -> torch.Tensor:
     return logits.masked_fill(remove, float("-inf"))
 
 
-def kept(filtered: torch.Tensor) -> dict:
+def kept(filtered: torch.Tensor, tokens) -> dict:
     """残ったトークンと、正規化した確率を返す(全部消えたら nan になる)。"""
     p = F.softmax(filtered, dim=-1)
-    return {t: round(x, 3) for t, x in zip(TOKENS, p.tolist()) if not (x == 0.0)}
+    return {t: round(x, 3) for t, x in zip(tokens, p.tolist()) if not (x == 0.0)}
 
 
-def check_phase() -> None:
+def check_phase(cfg) -> None:
     """手計算の答えと一致するかを確かめる。"""
-    la, lc = torch.tensor(PROBS_AB).log(), torch.tensor(PROBS_C).log()
+    P_A, K_B, P_C, TOL = cfg.p_a, cfg.k_b, cfg.p_c, cfg.tol
+    la, lc = torch.tensor(cfg.probs_ab).log(), torch.tensor(cfg.probs_c).log()
     a = F.softmax(top_p_filter(la, P_A), -1)
     assert torch.allclose(a[:3], torch.tensor([0.5, 0.25, 0.15]) / 0.9, atol=TOL) and a[3:].sum() < TOL
     b = F.softmax(top_k_filter(la, K_B), -1)
@@ -46,19 +46,26 @@ def check_phase() -> None:
     print("[確認] OK:(a)(b)(c) が手計算と一致")
 
 
-def visualize() -> None:
+def visualize(cfg) -> dict:
     """正しい実装と誤った実装で、残るトークンを並べて表示する。"""
-    la, lc = torch.tensor(PROBS_AB).log(), torch.tensor(PROBS_C).log()
-    print(f"(a) top-p {P_A}         : {kept(top_p_filter(la, P_A))}")
-    print(f"(b) top-k {K_B}           : {kept(top_k_filter(la, K_B))}")
-    print(f"(c) top-p {P_C}(正しい): {kept(top_p_filter(lc, P_C))}")
-    print(f"(c) top-p {P_C}(誤り)  : {kept(top_p_filter_buggy(lc, P_C))}  ← 全部消えて nan")
-    print(f"(a) top-p {P_A}(誤り)  : {kept(top_p_filter_buggy(la, P_A))}  ← p をまたぐ C が消える")
+    P_A, K_B, P_C, tk = cfg.p_a, cfg.k_b, cfg.p_c, cfg.tokens
+    la, lc = torch.tensor(cfg.probs_ab).log(), torch.tensor(cfg.probs_c).log()
+    out = {"a": kept(top_p_filter(la, P_A), tk), "b": kept(top_k_filter(la, K_B), tk),
+           "c": kept(top_p_filter(lc, P_C), tk), "c_buggy": kept(top_p_filter_buggy(lc, P_C), tk),
+           "a_buggy": kept(top_p_filter_buggy(la, P_A), tk)}
+    print(f"(a) top-p {P_A}         : {out['a']}")
+    print(f"(b) top-k {K_B}           : {out['b']}")
+    print(f"(c) top-p {P_C}(正しい): {out['c']}")
+    print(f"(c) top-p {P_C}(誤り)  : {out['c_buggy']}  ← 全部消えて nan")
+    print(f"(a) top-p {P_A}(誤り)  : {out['a_buggy']}  ← p をまたぐ C が消える")
+    return {k: {kk: (None if vv != vv else vv) for kk, vv in v.items()} for k, v in out.items()}   # nan は JSON で null にする
 
 
 def main() -> None:
-    check_phase()
-    visualize()
+    """YAML の例で確認し、残るトークンを表示して保存する"""
+    cfg, run_dir = setup()
+    check_phase(cfg)
+    save_result(run_dir, visualize(cfg))
 
 
 if __name__ == "__main__":

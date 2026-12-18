@@ -1,5 +1,13 @@
 # 第7回 確認問題の回答と解説
 
+回答のコードは `code/answers/lesson7_q*.py`、設定は `configs/lesson7_answers/q1〜q6/` の YAML です(1つの設定に1つの YAML)。`review_nlp_dl` フォルダで、例えば次のように回します。
+
+```bash
+.venv/bin/python dir_lesson_nlp_dl/code/answers/lesson7_q3_no_shift.py --config dir_lesson_nlp_dl/configs/lesson7_answers/q3/no_shift.yaml
+```
+
+基礎2と応用5は、比べる設定ごとに1回ずつ回し、最後に `--config` なしで回すと、保存した結果をまとめて表示します。結果は `data/lesson7_answers_results/<問題>/<YAML の名前>/result.json` に保存されます。
+
 ---
 
 ## 基礎1:パラメータ数
@@ -23,7 +31,7 @@
 
 ### コードでの確認
 
-`code/answers/lesson7_q1_param_count.py`(講義のモデルの設定を書き換えて数える。ヘッド数は 8)
+`code/answers/lesson7_q1_param_count.py`(設定は `configs/lesson7_answers/q1/d256_l6_t256.yaml`。ヘッド数は 8)
 
 ```
   文字埋め込み Vd                   231,424

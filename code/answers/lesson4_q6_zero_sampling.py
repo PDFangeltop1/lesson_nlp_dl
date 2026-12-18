@@ -3,10 +3,11 @@
     .venv/bin/python dir_lesson_nlp_dl/code/answers/lesson4_q6_zero_sampling.py
 モデル・符号化は講義のコード(code/lecture/lesson4_seq2seq_attention.py)をそのまま使う。
 """
-import os, sys, random, time
+import sys, random, time
+from pathlib import Path
 import torch, torch.nn as nn, torch.nn.functional as F
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lecture"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lecture"))  # lecture/ を足す(講義のファイルを読むため)
 from lesson4_seq2seq_attention import Seq2Seq, encode, decode, to_kanji, TV, PAD
 
 # ==================== 設定 ====================

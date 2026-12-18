@@ -32,8 +32,26 @@
 |---|---|---|
 | `code/lecture/lesson8_objectives.py` | CLM(GPT型)と MLM(BERT型)の比較、T5 の形式の例 | 約5分 |
 | `code/lecture/lesson8_gpt2_vs_llama.py` | GPT-2 型と Llama 型のブロックの比較(5種類) | 約27分 |
+| `code/common/cfg/objectives_lm.py` | 実験1のモデル(CLM・MLM を因果マスクの有無で切り替える) | (講義のファイルが読み込む) |
+| `code/common/cfg/llama.py` | 実験2のモデル(RMSNorm・RoPE・SwiGLU、GPT-2 型と Llama 型の切り替え) | (講義のファイルが読み込む) |
 
 どちらも第7回の `lesson7_prepare_data.py` で作った民法のデータを使います。実行環境:Python 3.9.6、torch 2.8.0、CPU(Mac)。
+
+設定はすべて YAML に書いてあり、コードには書いていません。**1つの設定に1つの YAML** で、1回に1つの設定を回し、最後に `--config` なしで回すと、保存した結果から比較の表を出します(`review_nlp_dl` フォルダで):
+
+```bash
+# 実験1:CLM と MLM(configs/lesson8/objectives/)
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson8_objectives.py --config dir_lesson_nlp_dl/configs/lesson8/objectives/1_clm.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson8_objectives.py --config dir_lesson_nlp_dl/configs/lesson8/objectives/2_mlm.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson8_objectives.py        # まとめの表と例
+
+# 実験2:GPT-2 型と Llama 型(configs/lesson8/gpt2_vs_llama/ の 1_gpt2〜5_llama)
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson8_gpt2_vs_llama.py --config dir_lesson_nlp_dl/configs/lesson8/gpt2_vs_llama/1_gpt2.yaml
+#   (2_rmsnorm.yaml、3_swiglu.yaml、4_rope.yaml、5_llama.yaml も同じように回す)
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson8_gpt2_vs_llama.py     # まとめの表
+```
+
+結果は `data/lesson8_results/<実験>/<YAML の名前>/result.json` に保存されます。同じ YAML でもう一度回すときは `--overwrite` を付けます。一度回した YAML は書き換えません。
 
 ---
 
@@ -122,16 +140,17 @@ Transformer を使った事前学習モデルは、**どの位置がどの位置
 3. 選んだ位置だけで、元のトークンを当てる損失を計算する。
 
 ```python
-chosen = torch.rand(x.shape) < MASK_RATE                       # 15% を選ぶ
+mlm = cfg.mlm                                                  # YAML の mlm の設定
+chosen = torch.rand(x.shape) < mlm.mask_rate                   # 15% を選ぶ
 r = torch.rand(x.shape)
 inp = x.clone()
-inp[chosen & (r < 0.8)] = mask_id                              # 80% → [MASK]
-rand_pos = chosen & (r >= 0.8) & (r < 0.9)
+inp[chosen & (r < mlm.mask_token_rate)] = mask_id              # 80% → [MASK]
+rand_pos = chosen & (r >= mlm.mask_token_rate) & (r < mlm.mask_token_rate + mlm.random_token_rate)
 inp[rand_pos] = torch.randint(vocab_size - 1, (int(rand_pos.sum()),))  # 10% → ランダム
-target = torch.where(chosen, x, torch.full_like(x, -100))      # 選んでいない位置は損失なし
+target = torch.where(chosen, x, torch.full_like(x, IGNORE))    # 選んでいない位置は損失なし
 ```
 
-(`lesson8_objectives.py` の `mlm_corrupt`。`-100` は `F.cross_entropy(..., ignore_index=-100)` で「この位置は損失に入れない」という印です)
+(`lesson8_objectives.py` の `mlm_corrupt`。15%・80%・10% は YAML の `mlm` に書いてあります。`IGNORE`(= -100)は `F.cross_entropy(..., ignore_index=-100)` で「この位置は損失に入れない」という印です)
 
 **なぜ全部 `[MASK]` にしないのか**:`[MASK]` は事前学習にしか出てこないトークンで、微調整や実際の利用では入力に現れません。全部を `[MASK]` にすると、モデルは「`[MASK]` の位置だけ頑張って予測すればよい」と学習してしまいます。10% をランダム、10% をそのままにしておくと、**どの位置でも、その位置の正しいトークンを表す表現を作る**ように学習します。
 
@@ -275,13 +294,13 @@ $$
 ```python
 class RMSNorm(nn.Module):
     def forward(self, x):
-        return x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + EPS) * self.weight
+        return x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + self.eps) * self.weight   # eps は YAML の model.eps
 
 def ffn(self, x):   # SwiGLU
     return self.w_down(F.silu(self.w_gate(x)) * self.w_up(x))
 ```
 
-(`lesson8_gpt2_vs_llama.py` より。RoPE は第6回と同じく、隣り合う2次元ずつを位置に応じて回転させます)
+(`code/common/cfg/llama.py` より。RoPE は第6回と同じく、隣り合う2次元ずつを位置に応じて回転させます)
 
 ---
 
@@ -289,7 +308,7 @@ def ffn(self, x):   # SwiGLU
 
 ### 8.7.1 設定
 
-`code/lecture/lesson8_objectives.py`
+`code/lecture/lesson8_objectives.py`(モデルの定義は `code/common/cfg/objectives_lm.py`)
 
 - 同じデータ(民法)、同じ大きさの Transformer(4層、d=128、4ヘッド、系列長64)。違いは**マスクと目的関数だけ**です。
   - **CLM**(Causal LM、GPT 型):因果マスクあり。全位置で次の文字を予測。
@@ -337,7 +356,7 @@ MLM           63.6%        45.6%                  307
 
 ### 8.8.1 設定
 
-`code/lecture/lesson8_gpt2_vs_llama.py`
+`code/lecture/lesson8_gpt2_vs_llama.py`(モデルの定義は `code/common/cfg/llama.py`)
 
 - 4層、d=128、4ヘッド、系列長128、2,000 ステップ、バッチ32(1つのシード)。
 - 5種類を比べます。
