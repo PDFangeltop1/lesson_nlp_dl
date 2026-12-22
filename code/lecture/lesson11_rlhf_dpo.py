@@ -149,7 +149,7 @@ def sanity_checks(sft: MiniGPT, base: MiniGPT, pref: dict, stoi: dict, itos: lis
 # ==================== 学習 ====================
 def train_reward_model(base: MiniGPT, enc: tuple, cfg) -> tuple[RewardModel, list]:
     """報酬モデルを Bradley-Terry の損失で学習する。"""
-    RM_STEPS, RM_BATCH, LOG_INTERVAL = cfg.reward.steps, cfg.reward.batch, cfg.train.log_interval
+    RM_STEPS, RM_BATCH, LOG_INTERVAL = cfg.reward.steps, cfg.reward.batch_size, cfg.train.log_interval
     torch.manual_seed(cfg.seed)
     rm = RewardModel(base)
     rm.train()
@@ -173,7 +173,7 @@ def train_reward_model(base: MiniGPT, enc: tuple, cfg) -> tuple[RewardModel, lis
 def train_phase(sft: MiniGPT, enc: tuple, method: str, beta: float, cfg) -> tuple[MiniGPT, list]:
     """SFT モデルから出発して、DPO(method="dpo")か、chosen だけで SFT を続ける(method="sft")。
     ドロップアウトは切る(方策と参照モデルの確率を同じ条件で比べるため)。"""
-    DPO_STEPS, DPO_BATCH, LOG_INTERVAL = cfg.dpo.steps, cfg.dpo.batch, cfg.train.log_interval
+    DPO_STEPS, DPO_BATCH, LOG_INTERVAL = cfg.dpo.steps, cfg.dpo.batch_size, cfg.train.log_interval
     torch.manual_seed(cfg.seed)
     policy = copy.deepcopy(sft)
     policy.eval()

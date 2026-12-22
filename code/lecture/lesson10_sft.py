@@ -46,7 +46,7 @@ def train_phase(base: MiniGPT, X: torch.Tensor, Y: torch.Tensor, pretrain: torch
     """事前学習済みモデルをコピーして SFT する。mix_rate > 0 なら、バッチの一部を事前学習データにする。
     学習率は common.cfg.train.lr_at(ウォームアップ → コサイン減衰。cfg.train の値を使う)。"""
     tr, name = cfg.train, cfg.name
-    SFT_STEPS, SFT_BATCH, LOG_INTERVAL = tr.train_steps, tr.batch, tr.log_interval
+    SFT_STEPS, SFT_BATCH, LOG_INTERVAL = tr.train_steps, tr.batch_size, tr.log_interval
     torch.manual_seed(cfg.seed)
     model = copy.deepcopy(base)
     model.train()

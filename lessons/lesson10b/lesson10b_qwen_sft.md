@@ -25,23 +25,26 @@
 
 | ファイル | 内容 | 実行時間(MPS) |
 |---|---|---|
-| `code/lecture/lesson10b_qwen_sft.py` | データの作成と確認、SFT(3 設定)、評価(5 設定)、結果の表 | 1 設定ずつ:学習 42〜52 分+評価 約 2 分。表の表示だけなら約 1 分 |
+| `code/lecture/lesson10b_open_lm_sft.py` | 実験の流れ:データの確認、SFT(3 設定)、評価(5 設定)、結果の表 | 1 設定ずつ:学習 42〜52 分+評価 約 2 分。表の表示だけなら約 1 分 |
 | `configs/lesson10b/qwen_sft/*.yaml` | 実験の設定。1 設定 1 ファイル(5 つ)。学習率、エポック、評価の問題数など | (実行時に読み込む) |
 | `code/lecture/lesson10b_mps_check.py` | MPS の勾配の異常の切り分け(3 つの形を 100 ステップずつ) | 1 つの形で 3〜10 分 |
+| `code/common/cfg/qwen.py` | Qwen の部品:モデルの読み込み、`encode`・`pad_batch`・`token_loss`(学習)、`generate`(生成)、青空文庫の片 | (読み込んで使う) |
+| `code/common/cfg/legal_eval.py` | 採点の部品:`score`、`ngram_f1`、`gold_loss`、`forget_loss` | (読み込んで使う) |
+| `code/common/cfg/legal_sft.py` | 指示データの部品:課題A〜C(第10回)と課題D、`build_sft_data_abcd`(課題A〜D のデータ) | (読み込んで使う) |
 
 実行方法(`review_nlp_dl` フォルダで)。オープンモデルなので、1 回の実行で 1 つの設定だけにし、同時に回しません。
 
 ```
 # 1つの設定を学習(学習済みのモデルがあれば読み込んで学習を飛ばす)・評価して保存する
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/1_base.yaml        # 事前学習のみ
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/2_instruct.yaml    # Instruct版
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/3_nomask.yaml      # マスクなし
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/4_mask.yaml        # マスクあり
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/5_mask_mix.yaml    # マスクあり+混合
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_open_lm_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/1_base.yaml        # 事前学習のみ
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_open_lm_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/2_instruct.yaml    # Instruct版
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_open_lm_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/3_nomask.yaml      # マスクなし
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_open_lm_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/4_mask.yaml        # マスクあり
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_open_lm_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/5_mask_mix.yaml    # マスクあり+混合
 # 保存した全設定の結果を読み込んで、表を表示する
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_open_lm_sft.py
 # 最初の 10 ステップだけ学習して、時間とメモリを測る(保存しない)
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py measure --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/4_mask.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_open_lm_sft.py measure --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/4_mask.yaml
 # MPS の勾配の異常の切り分け(今の形 / A / B のどれか1つ)
 .venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_mps_check.py 今の形 --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/4_mask.yaml
 ```
@@ -50,12 +53,12 @@
 
 ```
 cp dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/4_mask.yaml dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/6_mask_epoch6.yaml   # train.epochs を 6 に、name を「マスクあり ep6」に、save_dir を lesson10b/lesson10b_models/マスクあり_ep6 に直す
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_qwen_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/6_mask_epoch6.yaml
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_open_lm_sft.py --config dir_lesson_nlp_dl/configs/lesson10b/qwen_sft/6_mask_epoch6.yaml
 ```
 
 - `save_dir` にモデルがあると、学習せずにそれを読み込みます。そのモデルを学習したときの設定(モデルのフォルダの `train_info.json`)が今の YAML と違うときは、別のモデルを読んでしまわないよう、エラーで止まります。
 - PyYAML では `1e-5` のように小数点のない指数表記は文字列として読まれるので、`1.0e-5` と書きます(`1e-5` と書くとエラーで止まります)。
-- 評価の結果は `data/lesson10b_results/qwen_sft/<YAML の名前>/` に、使った設定といっしょに保存します。YAML に分ける前の結果は `data/lesson10b_results/<設定名>.json` に残してあります(値は今の YAML と同じ)。もとの 1 つの YAML `configs/lesson10b.yaml` も、講義の結果を出した設定として残してあります。
+- 評価の結果は `data/lesson10b_results/qwen_sft/<YAML の名前>/` に、使った設定といっしょに保存します。YAML に分ける前の結果は `data/lesson10b_results/<設定名>.json` に残してあります(値は今の YAML と同じ)。もとの 1 つの YAML も、講義の結果を出した設定の記録として `configs/lesson10b/legacy/lesson10b.yaml` に残してあります(記録用で、今のコードでは動きません)。
 - 学習したモデルは、マスクありを `models/lesson10b/lesson10b_sft_mask/`(第11回の補講で使います)に、ほかの設定を `models/lesson10b/lesson10b_models/<設定名>/` に保存します(1 つ約 2GB)。
 - モデルの重みは Hugging Face のキャッシュに置き、リポジトリには入れません。
 
@@ -127,8 +130,8 @@ YAML(`configs/lesson10b/qwen_sft/`)の項目名を括弧に書きます。
 | 学習するパラメータ | 全部(約 5 億) | 第10回と同じ。LoRA は第13回 |
 | 数値の形式 | fp32 | MPS の bf16 は遅く、fp16 は不安定になりやすいため |
 | 最適化 | AdamW、weight decay 0 | |
-| 学習率(`train.lr`、`train.warmup`、`train.min_lr`) | 最大 1e-5。最初の 20 ステップで 0 から上げ(ウォームアップ)、その後コサインで 1e-6 まで下げる | 全パラメータの SFT でよく使われる範囲 |
-| バッチ(`train.batch`) | 8 | メモリ 32GB に収まる大きさ |
+| 学習率(`train.max_lr`、`train.warmup_steps`、`train.min_lr`) | 最大 1e-5。最初の 20 ステップで 0 から上げ(ウォームアップ)、その後コサインで 1e-6 まで下げる | 全パラメータの SFT でよく使われる範囲 |
+| バッチ(`train.batch_size`) | 8 | メモリ 32GB に収まる大きさ |
 | 勾配のクリップ(`train.grad_clip`) | ノルム 1.0 | |
 | gradient checkpointing | あり | 途中の計算を保存せず、逆伝播で計算し直す。メモリが減る(計算は増えるが、10 ステップの試しの計測では、この Mac ではむしろ速かった) |
 | 注意の実装(`model.attn_impl`) | eager | MPS の sdpa は、詰め物のある入力で NaN を出した(10b.3 節) |

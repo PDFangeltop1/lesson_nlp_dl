@@ -32,7 +32,7 @@ GROUPS = ["SFT学習", "SFT未使用", "未学習"]   # 表に出すグループ
 
 def sft_epochs(cfg) -> float:
     """SFT の例を何エポック見たか(講義と同じく、事前学習の例数は四捨五入)。"""
-    b = cfg.train.batch
+    b = cfg.train.batch_size
     return (b - round(b * cfg.setting.mix_rate)) * cfg.train.train_steps / cfg.n_examples
 
 
@@ -55,7 +55,7 @@ def check_phase(cfg) -> dict:
         if isinstance(v, dict):
             v.pop("例", None)
     return {"name": cfg.name, "mix": cfg.setting.mix_rate, "steps": cfg.train.train_steps,
-            "batch": cfg.train.batch, "n_examples": len(data["train"]), "res": res,
+            "batch": cfg.train.batch_size, "n_examples": len(data["train"]), "res": res,
             "last_loss": hist[-1], "base_loss": base_loss}
 
 
@@ -65,7 +65,7 @@ def visualize(rows: list) -> None:
     print(f"\n{'設定':<14}{'SFTエポック':>10}{'グループ':>10}{'A冒頭':>8}{'A完全':>8}{'B正解':>8}{'拒否':>8}")
     for row in rows:
         name, res = row["name"], row["res"]
-        ep = sft_epochs(Settings({"train": {"batch": row["batch"], "train_steps": row["steps"]},
+        ep = sft_epochs(Settings({"train": {"batch_size": row["batch"], "train_steps": row["steps"]},
                                   "setting": {"mix_rate": row["mix"]}, "n_examples": row["n_examples"]}))
         for gname in GROUPS:
             r = res[gname]

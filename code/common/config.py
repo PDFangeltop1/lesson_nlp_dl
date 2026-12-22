@@ -10,7 +10,8 @@
 決まり:
 - 一度回した YAML は書き換えない(最優先)。結果のフォルダに写した YAML と 1 文字でも違えば、
   --overwrite を付けていても止める。条件を変えるときは、新しい名前で別の YAML を作る。
-  ただし、コードの整理の時期(ALLOW_REWRITE = True の間)は、--overwrite を付ければ書き換えた YAML も回せる(警告を出す)。
+  ただし、コードの整理(refactor)のために YAML を書き換えるのはよい(ALLOW_REWRITE = True。2026-12-18 ユーザー決定)。
+  そのときは --overwrite を付ければ書き換えた YAML も回せる(警告を出す)。この決まりの目的は、実験の記録を正確に残すこと。
 - 結果の保存先は、setup に渡すか、YAML の paths.results_dir(講義のフォルダからの相対パス)に書く。
 - 中身が同じ YAML で回し直すときは、--overwrite が必要。
 - 同じフォルダのほかの YAML と比べて、次の場合は止める:
@@ -34,7 +35,7 @@ import yaml
 
 log = logging.getLogger(__name__)
 SOURCE_NAME = "config_source.yaml"      # 結果のフォルダに写す、回したときの YAML
-ALLOW_REWRITE = False                    # コードの整理の時期だけ True にしていた(2026-12-17〜18)。整理は 2026-12-18 に終了したので False
+ALLOW_REWRITE = True                     # コードの整理(refactor)のための YAML の書き換えは許す(2026-12-18 ユーザー決定)。実験の条件を変えるときは新しい YAML を作る
 SIMILAR_CUTOFF = 0.8                     # 項目名がこれ以上似ていたら書き間違いとみなす(difflib の類似度)
 NUMBER_LIKE = re.compile(r"^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$")   # 数に見える文字列(1e-5 など)
 
@@ -210,7 +211,7 @@ def prepare_run(path: Path, results_dir: Path, overwrite: bool) -> Path:
     source = run_dir / SOURCE_NAME
     if source.exists() and source.read_bytes() != path.read_bytes():
         if ALLOW_REWRITE and overwrite:
-            log.warning("%s は前に回したときから書き換えられています(整理の時期なので、--overwrite で回し直します)", path)
+            log.warning("%s は前に回したときから書き換えられています(コードの整理のための書き換えとして、--overwrite で回し直します)", path)
         else:
             raise ConfigError(f"{path} は、前に回したとき({source})から書き換えられています。"
                               "一度回した YAML は書き換えないでください。元に戻すか、新しい名前で別の YAML を作ってください")
@@ -219,6 +220,10 @@ def prepare_run(path: Path, results_dir: Path, overwrite: bool) -> Path:
     run_dir.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(path, source)
     log.info("結果の保存先: %s", run_dir)
+
+    log.info("path: %s", path)
+    log.info("source: %s", source)
+
     return run_dir
 
 

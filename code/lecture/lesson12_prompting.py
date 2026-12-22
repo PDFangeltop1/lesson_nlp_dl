@@ -74,7 +74,7 @@ def generate(model: MiniGPT, prompt: str, stoi: dict, itos: list, max_chars: int
 
 def prefix_ok(out: str, body: str, cfg) -> bool:
     """正解の本文の冒頭 match_chars 文字(短ければ全部)と一致するか。"""
-    n = min(cfg.prompt.match_chars, len(body))
+    n = min(cfg.eval.match_chars, len(body))
     return out[:n] == body[:n]
 
 
@@ -92,15 +92,15 @@ def sanity_checks(data: dict, stoi: dict, short_pool: list, cfg) -> None:
     rng = random.Random(cfg.seed)
     long1 = long2 = 0
     for name in GROUPS:
-        for head, body in gr[name][:P.eval_n]:
+        for head, body in gr[name][:cfg.eval.n]:
             shot = pick_shots(short_pool, 1, head, rng)
             for f in [fmt_pretrain, fmt_question]:
                 long1 = max(long1, len(f(head, shot, cfg)))
             for seed in P.shot_seeds:
                 p = fmt_reverse(body, pick_shots(gr["SFT学習"], max(P.shot_ks), head, random.Random(seed)), cfg)
                 long2 = max(long2, len(p))
-    assert bs - long1 >= P.match_chars and bs - long2 >= P.max_answer_chars
-    print(f"[確認1] OK:いちばん長いプロンプト 実験1 {long1} 文字(残り {bs - long1}、{P.match_chars} 以上必要)、"
+    assert bs - long1 >= cfg.eval.match_chars and bs - long2 >= P.max_answer_chars
+    print(f"[確認1] OK:いちばん長いプロンプト 実験1 {long1} 文字(残り {bs - long1}、{cfg.eval.match_chars} 以上必要)、"
           f"実験2 {long2} 文字(残り {bs - long2}、{P.max_answer_chars} 以上必要)")
     unk = {c for c in "質問回答の条文は。「」第\n " if c not in stoi}
     assert not unk
@@ -129,12 +129,12 @@ def exp1_formats(models: dict, data: dict, stoi: dict, itos: list, short_pool: l
             for gname in GROUPS:
                 rng = random.Random(cfg.seed)
                 hits, ex = 0, []
-                for head, body in data["groups"][gname][:P.eval_n]:
+                for head, body in data["groups"][gname][:cfg.eval.n]:
                     p = f(head, pick_shots(short_pool, k, head, rng), cfg)
                     out = generate(model, p, stoi, itos, cfg.model.block_size, cfg)
                     hits += prefix_ok(out, body, cfg)
                     ex.append((head, out, body))
-                rate.append([mname, fname, gname, hits / P.eval_n])
+                rate.append([mname, fname, gname, hits / cfg.eval.n])
                 shown.append([mname, fname, gname, ex[:P.num_show]])
         log.info("実験1:%s 終了", mname)
     return {"rate": rate, "examples": shown, "formats": list(formats)}
@@ -143,7 +143,7 @@ def exp1_formats(models: dict, data: dict, stoi: dict, itos: list, short_pool: l
 def exp2_icl(base: MiniGPT, sft: MiniGPT, data: dict, stoi: dict, itos: list, cfg) -> dict:
     """実験2:事前学習モデルに Few-shot で「本文の冒頭 → 条番号」をさせる。"""
     P = cfg.prompt
-    pool, qs = data["groups"]["SFT学習"], data["groups"]["SFT未使用"][:P.eval_n]
+    pool, qs = data["groups"]["SFT学習"], data["groups"]["SFT未使用"][:cfg.eval.n]
     kmax = max(P.shot_ks)
     rows = []
 
@@ -195,7 +195,7 @@ def exp3_template(sft: MiniGPT, data: dict, stoi: dict, itos: list, cfg) -> list
         "言い換え「…の本文は。回答 」": lambda h: f"質問 {h}の本文は。回答 ",
         "言い換え「…を教えて。回答 」": lambda h: f"質問 {h}を教えて。回答 ",
     }
-    n, bs = cfg.prompt.eval_n, cfg.model.block_size
+    n, bs = cfg.eval.n, cfg.model.block_size
     rows = []
     for name, f in variants.items():
         hits = sum(prefix_ok(generate(sft, f(h), stoi, itos, bs, cfg), b, cfg) for h, b in data["groups"]["SFT学習"][:n])
@@ -205,11 +205,11 @@ def exp3_template(sft: MiniGPT, data: dict, stoi: dict, itos: list, cfg) -> list
 
 
 # ==================== 表示 ====================
-def show_exp1(e1: dict, P: dict) -> None:
-    """実験1の表と出力例を表示する。P は prompt の設定(保存した結果からも表示できるよう dict で受ける)。"""
+def show_exp1(e1: dict, P: dict, E: dict) -> None:
+    """実験1の表と出力例を表示する。P は prompt、E は eval の設定(保存した結果からも表示できるよう dict で受ける)。"""
     rate = {(m, f, g): v for m, f, g, v in e1["rate"]}
     examples = {(m, f, g): ex for m, f, g, ex in e1["examples"]}
-    print(f"\n=== 実験1:条文の冒頭 {P['match_chars']} 文字が合う割合(各 {P['eval_n']} 問)===")
+    print(f"\n=== 実験1:条文の冒頭 {E['match_chars']} 文字が合う割合(各 {E['n']} 問)===")
     print(f"{'形式':<16}" + "".join(f"{m + '/' + gname:>22}" for m in MODELS for gname in GROUPS))
     for fname in e1["formats"]:
         cells = [rate[(m, fname, gname)] for m in MODELS for gname in GROUPS]
@@ -221,10 +221,10 @@ def show_exp1(e1: dict, P: dict) -> None:
                 print(f"  [{m}/{fname}] {head}\n     出力: {out[:P['show_chars']]}\n     正解: {body[:P['show_chars']]}")
 
 
-def show_exp2(e2: dict, P: dict, hint_chars: int) -> None:
+def show_exp2(e2: dict, P: dict, E: dict, hint_chars: int) -> None:
     """実験2の表と出力例を表示する。"""
     kmax = max(P["shot_ks"])
-    print(f"\n=== 実験2:Few-shot で「本文の冒頭 {hint_chars} 文字 → 条番号」(SFT未使用 の {P['eval_n']} 問)===")
+    print(f"\n=== 実験2:Few-shot で「本文の冒頭 {hint_chars} 文字 → 条番号」(SFT未使用 の {E['n']} 問)===")
     print(f"{'モデル':<10}{'例':<20}{'シード':>6}{'条番号の形':>12}{'正解':>8}{'含む':>8}")
     for m, k, seed, form, hit, sub, _ in e2["rows"]:
         print(f"{m:<10}{k:<20}{seed!s:>6}{form:>12.0%}{hit:>8.0%}{sub:>8.0%}")
@@ -235,22 +235,22 @@ def show_exp2(e2: dict, P: dict, hint_chars: int) -> None:
                 print(f"  [{k}] 正解 {head}  出力 {out!r}")
 
 
-def show_exp3(e3: list, P: dict) -> None:
+def show_exp3(e3: list, E: dict) -> None:
     """実験3の表を表示する。"""
-    print(f"\n=== 実験3:SFT モデル、テンプレートの小さな違い(SFT学習 の {P['eval_n']} 問、冒頭 {P['match_chars']} 文字)===")
+    print(f"\n=== 実験3:SFT モデル、テンプレートの小さな違い(SFT学習 の {E['n']} 問、冒頭 {E['match_chars']} 文字)===")
     for name, v in e3:
         print(f"  {name:<28}{v:>6.0%}")
 
 
 def show(res: dict) -> None:
     """保存した1つの結果(実験1・2・3のどれか)を表示する。"""
-    P = res["prompt"]
+    P, E = res["prompt"], res["eval"]
     if res["experiment"] == "formats":
-        show_exp1(res["result"], P)
+        show_exp1(res["result"], P, E)
     elif res["experiment"] == "icl":
-        show_exp2(res["result"], P, res["hint_chars"])
+        show_exp2(res["result"], P, E, res["hint_chars"])
     else:
-        show_exp3(res["result"], P)
+        show_exp3(res["result"], E)
 
 
 # ==================== 実行 ====================
@@ -288,7 +288,7 @@ def main() -> None:
     else:
         raise ValueError(f"experiment は formats / icl / template のどれかです: {cfg.experiment}")
     log.info("実験の時間 %.0f秒", time.time() - t0)
-    out = {"experiment": cfg.experiment, "prompt": cfg.prompt.to_dict(), "hint_chars": cfg.sft.hint_chars,
+    out = {"experiment": cfg.experiment, "prompt": cfg.prompt.to_dict(), "eval": {"n": cfg.eval.n, "match_chars": cfg.eval.match_chars}, "hint_chars": cfg.sft.hint_chars,
            "result": result}
     save_result(run_dir, out)
     show(out)

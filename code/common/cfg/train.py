@@ -16,19 +16,20 @@ import torch.nn as nn
 from common.cfg.data import get_batch
 
 
-def lr_at(step: int, cfg) -> float:
+def lr_at(step: int, cfg, total: int | None = None) -> float:
     """ウォームアップ(線形)→ コサイン減衰の学習率。
     最後の学習率は、train.min_lr(値そのもの。第7回など)か train.min_lr_ratio(最大値の何倍か。第8回)で決める。
-    初出:第7回 lesson7_mini_gpt.py。第8回の講義2本の lr_at もここにまとめた"""
+    全ステップ数は total を渡せばそれを、省けば train.train_steps を使う(補講10b は、データの数とエポック数から決まるので渡す)。
+    初出:第7回 lesson7_mini_gpt.py。第8回の講義2本と補講10b の lr_at もここにまとめた"""
     t = cfg.train
     if step < t.warmup_steps:
         return t.max_lr * (step + 1) / t.warmup_steps
     r = getattr(t, "min_lr_ratio", None)
     if r is not None:                                # 第8回の書き方(計算の順番も第8回と同じ)
         lr, warm = t.max_lr, t.warmup_steps
-        p = (step - warm) / (t.train_steps - warm)
+        p = (step - warm) / ((t.train_steps if total is None else total) - warm)
         return r * lr + (1 - r) / 2 * lr * (1 + math.cos(math.pi * p))
-    progress = (step - t.warmup_steps) / max(1, t.train_steps - t.warmup_steps)
+    progress = (step - t.warmup_steps) / max(1, (t.train_steps if total is None else total) - t.warmup_steps)
     return t.min_lr + 0.5 * (t.max_lr - t.min_lr) * (1 + math.cos(math.pi * progress))
 
 

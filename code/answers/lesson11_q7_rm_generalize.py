@@ -43,7 +43,7 @@ def train_rm(body: MiniGPT, enc: tuple, cfg) -> RewardModel:
     opt = torch.optim.AdamW([p for p in rm.parameters() if p.requires_grad], lr=lr, weight_decay=cfg.train.weight_decay)
     xc, yc, xr, yr = enc
     for _ in range(steps):
-        ix = torch.randint(len(xc), (cfg.reward.batch,))
+        ix = torch.randint(len(xc), (cfg.reward.batch_size,))
         loss = bt_loss(rm(xc[ix], yc[ix]), rm(xr[ix], yr[ix]))
         opt.zero_grad(set_to_none=True)
         loss.backward()

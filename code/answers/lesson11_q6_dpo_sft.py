@@ -32,7 +32,7 @@ CONFIG_DIR = CONFIGS_DIR / "lesson11_answers/q6"   # まとめのモードで、
 
 def train_phase(sft, enc: tuple, alpha: float, cfg):
     """DPO + α × SFT 損失で学習する(講義の train_phase と同じ手順。ドロップアウトは切る)。"""
-    BETA, DPO_STEPS, DPO_BATCH, LOG_INTERVAL = cfg.q_beta, cfg.dpo.steps, cfg.dpo.batch, cfg.train.log_interval
+    BETA, DPO_STEPS, DPO_BATCH, LOG_INTERVAL = cfg.q_beta, cfg.dpo.steps, cfg.dpo.batch_size, cfg.train.log_interval
     torch.manual_seed(cfg.seed)
     policy = copy.deepcopy(sft)
     policy.eval()

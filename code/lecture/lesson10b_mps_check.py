@@ -11,6 +11,7 @@
     今の形:損失の位置はスライス、学習中に attention mask を渡さない(本番と同じ)
     A    :損失の位置を真偽値の添字 h[keep] に戻す
     B    :学習中に attention mask を渡す
+    C    :1 例ずつ損失を計算して、勾配をためる(今の形と同じ書き方で、バッチの大きさだけ 1。補講10b 応用4、2026-12-22 追加)
 """
 from __future__ import annotations
 
@@ -25,7 +26,9 @@ import torch
 import torch.nn.functional as F
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lecture"))  # lecture/ を足す(講義のファイルを読むため)
-import lesson10b_qwen_sft as q  # noqa: E402
+import lesson10b_open_lm_sft as q  # noqa: E402  データの用意(prepare)
+from common.cfg import open_lm  # noqa: E402  オープンモデルの部品
+from common.cfg.train import lr_at  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # code/ を足す(common を読むため)
 from common.cfg.legal_sft import IGNORE  # noqa: E402  第10回の部品
 from common.config import ConfigError, Settings, load_config, parse_args  # noqa: E402
@@ -34,7 +37,7 @@ from common.paths import ROOT_DIR  # noqa: E402
 log = logging.getLogger(__name__)
 
 # ==================== 設定 ====================
-VARIANTS = ["今の形", "A", "B"]                  # 試す形
+VARIANTS = ["今の形", "A", "B", "C"]                  # 試す形
 # ステップ数・異常とみなすノルム・結果の保存先は、YAML の mps_check と paths.mps_check_dir に書く
 
 
@@ -49,38 +52,50 @@ def token_loss_keep(model, ids: torch.Tensor, lab: torch.Tensor, att: torch.Tens
 def run(variant: str, cfg) -> dict:
     """1つの形で cfg.mps_check.steps ステップ学習し、勾配のノルムを記録する。"""
     if variant == "A":
-        q.token_loss = token_loss_keep
+        open_lm.token_loss = token_loss_keep
     if variant == "B":                                   # 学習中に attention mask を渡す
         d = cfg.to_dict()
         d["train"]["no_train_mask"] = False
         cfg = Settings(d)
     tr = cfg.train
     tok, data, _, _ = q.prepare(cfg)
-    rows = [q.encode(tok, p, a, True) for p, a in data["train"]]
+    rows = [open_lm.encode(tok, p, a, True) for p, a in data["train"]]
     torch.manual_seed(cfg.seed)
     rng = random.Random(cfg.seed)
-    model = q.load_model(cfg.model.base_name, cfg)
+    model = open_lm.load_model(cfg.model.base_name, cfg)
     model.train()
     model.config.use_cache = False
-    model.gradient_checkpointing_enable()
-    opt = torch.optim.AdamW(model.parameters(), lr=tr.lr, weight_decay=0.0)
-    total = tr.epochs * len(rows) // tr.batch
+    if tr.to_dict().get("gradient_checkpointing", True):           # 書いていなければ true(今までどおり)
+        model.gradient_checkpointing_enable()
+    opt = torch.optim.AdamW(model.parameters(), lr=tr.max_lr, weight_decay=0.0)
+    total = tr.epochs * len(rows) // tr.batch_size
     order, norms, losses, t0 = [], [], [], time.time()
     for step in range(cfg.mps_check.steps):
-        if len(order) < tr.batch:
+        if len(order) < tr.batch_size:
             idx = list(range(len(rows)))
             rng.shuffle(idx)
             order += idx
-        batch = [rows[i] for i in order[:tr.batch]]
-        order = order[tr.batch:]
+        batch = [rows[i] for i in order[:tr.batch_size]]
+        order = order[tr.batch_size:]
         for gr in opt.param_groups:
-            gr["lr"] = q.lr_at(step, total, cfg)
+            gr["lr"] = lr_at(step, cfg, total)
         opt.zero_grad(set_to_none=True)
-        loss = q.token_loss(model, *q.pad_batch(batch, tok.pad_token_id, cfg), cfg)
+        if variant == "C":                               # 1 例ずつ計算し、損失を例の数で割って勾配をためる
+            loss = 0.0
+            for row in batch:
+                l1 = open_lm.token_loss(model, *open_lm.pad_batch([row], tok.pad_token_id, cfg), cfg) / len(batch)
+                if not torch.isfinite(l1):
+                    break
+                l1.backward()
+                loss += l1.detach()
+            loss = torch.as_tensor(loss)
+        else:
+            loss = open_lm.token_loss(model, *open_lm.pad_batch(batch, tok.pad_token_id, cfg), cfg)
         if not torch.isfinite(loss):
             log.info(f"{variant} ステップ {step + 1} で損失が NaN/inf になったので止めます")
             break
-        loss.backward()
+        if variant != "C":
+            loss.backward()
         gn = torch.nn.utils.clip_grad_norm_(model.parameters(), tr.grad_clip).item()
         opt.step()
         norms.append(gn)
@@ -88,7 +103,8 @@ def run(variant: str, cfg) -> dict:
         if (step + 1) % 25 == 0:
             log.info(f"{variant} ステップ {step + 1}/{cfg.mps_check.steps}  損失 {loss.item():.3f}  異常 {sum(n > cfg.mps_check.limit or n != n for n in norms)}回")
     bad = [i + 1 for i, n in enumerate(norms) if not (n <= cfg.mps_check.limit)]
-    return {"variant": variant, "steps": len(norms), "bad_steps": bad, "max_norm": max(norms) if norms else None,
+    mem = torch.mps.driver_allocated_memory() / 2**30 if open_lm.DEVICE == "mps" else None   # 終わったときのドライバ側のメモリ(GB)
+    return {"variant": variant, "gradient_checkpointing": tr.to_dict().get("gradient_checkpointing", True), "driver_gb": mem, "steps": len(norms), "bad_steps": bad, "max_norm": max(norms) if norms else None,
             "losses": losses, "norms": norms, "sec": time.time() - t0}
 
 
@@ -107,7 +123,7 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{variant}.json").write_text(json.dumps(res, ensure_ascii=False), encoding="utf-8")
     print(f"[{variant}] {res['steps']} ステップ、ノルムが {cfg.mps_check.limit:.0f} を超えた回数 {len(res['bad_steps'])}"
-          f"(ステップ {res['bad_steps'][:20]})、最大 {res['max_norm']:.1f}、時間 {res['sec'] / 60:.1f}分")
+          f"(ステップ {res['bad_steps'][:20]})、最大 {res['max_norm']:.1f}、時間 {res['sec'] / 60:.1f}分、勾配チェックポイント {res['gradient_checkpointing']}、ドライバ {res['driver_gb']}GB")
     log.info(f"終了: {variant}")
 
 

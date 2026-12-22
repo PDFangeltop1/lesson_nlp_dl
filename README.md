@@ -24,7 +24,7 @@ CS224N(2026年冬学期)の内容をもとに、法律系LLMの開発に必要�
 | 8 | 事前学習モデルの系譜(BERT、GPT、T5、Llama) | 深くやる | 10時間 | [lesson8_pretrained_models.md](lessons/lesson08/lesson8_pretrained_models.md) | [lesson8_answers.md](lessons/lesson08/lesson8_answers.md) |
 | 9 | 生成とデコーディング(greedy、温度、top-p、KVキャッシュ) | 深くやる | 8時間 | [lesson9_decoding.md](lessons/lesson09/lesson9_decoding.md) | [lesson9_answers.md](lessons/lesson09/lesson9_answers.md) |
 | 10 | SFT(指示チューニング、データの作り方) | 深くやる | 12時間 | [lesson10_sft.md](lessons/lesson10/lesson10_sft.md) | [lesson10_answers.md](lessons/lesson10/lesson10_answers.md) |
-| 10b | 補講:オープンモデル Qwen2.5-0.5B で SFT(MPS での学習、部分的な記憶の測り方) | 補講 | 6時間 | [lesson10b_qwen_sft.md](lessons/lesson10b/lesson10b_qwen_sft.md) | |
+| 10b | 補講:オープンモデル Qwen2.5-0.5B で SFT(MPS での学習、部分的な記憶の測り方) | 補講 | 6時間 | [lesson10b_qwen_sft.md](lessons/lesson10b/lesson10b_qwen_sft.md) | [lesson10b_answers.md](lessons/lesson10b/lesson10b_answers.md) |
 | 11 | RLHF と DPO(報酬モデル、PPO、DPOの導出) | 深くやる | 14時間 | [lesson11_rlhf_dpo.md](lessons/lesson11/lesson11_rlhf_dpo.md) | [lesson11_answers.md](lessons/lesson11/lesson11_answers.md) |
 | 12 | Prompting(Few-shot、CoT、プロンプト設計) | 深くやる | 6時間 | [lesson12_prompting.md](lessons/lesson12/lesson12_prompting.md) | |
 | 13 | LoRA・PEFT(低ランク近似、アダプター、QLoRA の考え方) | 深くやる | 10時間 | | |

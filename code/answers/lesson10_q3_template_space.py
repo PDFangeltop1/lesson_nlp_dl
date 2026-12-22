@@ -46,7 +46,7 @@ def run(model, prompts: list[str], stoi: dict, itos: list, drop_space: bool, cfg
 @torch.no_grad()
 def check_phase(model, data: dict, stoi: dict, itos: list, cfg) -> dict:
     """課題B の正解率、架空の条番号の拒否率、1文字目の分布を、空白あり/なしで比べる。"""
-    GROUP, EVAL_N, NUM_SHOW, TOP_FIRST, SHOW_CHARS = cfg.group, cfg.eval_n, cfg.num_show, cfg.top_first, cfg.show_chars
+    GROUP, EVAL_N, NUM_SHOW, TOP_FIRST, SHOW_CHARS = cfg.group, cfg.eval.n, cfg.num_show, cfg.top_first, cfg.show_chars
     REFUSAL, out = cfg.sft.refusal, {}
     arts = data["groups"][GROUP][:EVAL_N]
     b_prompts = [task_b(h, b, cfg)[0] for h, b in arts]
