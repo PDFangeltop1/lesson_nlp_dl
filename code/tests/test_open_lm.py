@@ -10,7 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # code/ を足す(common を読むため)
-from common.cfg.open_lm import adds_bos, chat_prompt, encode, ensure_pad, tokenize_batch  # noqa: E402
+from common.cfg.open_lm import adds_bos, chat_prompt, d_context_chars, encode, ensure_pad, tokenize_batch  # noqa: E402
 from common.cfg.legal_sft import IGNORE, task_kind  # noqa: E402
 
 
@@ -42,6 +42,20 @@ class TestOpenLM(unittest.TestCase):
         """Qwen は BOS をつけず、llm-jp はつける。"""
         self.assertFalse(adds_bos(self.tok("Qwen/Qwen2.5-0.5B")))
         self.assertTrue(adds_bos(self.tok("llm-jp/llm-jp-3-440m")))
+
+    def test_encode_ignore_d_context(self) -> None:
+        """課題D の文脈だけ損失から外すと、入力は変わらず、損失がかかるのは質問と回答だけになる(補講10c の 2b)。"""
+        p = "条文 第一条 私権は、公共の福祉に適合しなければならない。\n第二条 この法律は、解釈する。\n質問 「この法律は」で始まる条文は何条か。回答 "
+        self.assertEqual(d_context_chars("質問 第一条の条文は。回答 ", "質問 "), 0)   # 課題D でなければ 0
+        for n in ["Qwen/Qwen2.5-0.5B", "llm-jp/llm-jp-3-440m"]:
+            tok = self.tok(n)
+            x0, _ = encode(tok, p, "第二条\n", False)
+            x, y = encode(tok, p, "第二条\n", False, d_context_chars(p, "質問 "))
+            self.assertEqual(x, x0)
+            shown = tok.decode([t for t in y if t != IGNORE])
+            self.assertNotIn("私権", shown)
+            self.assertIn("質問", shown)
+            self.assertTrue(shown.rstrip().endswith("第二条"))
 
     def test_encode_no_bos_inside(self) -> None:
         """プロンプトと回答をつないでも、回答の前に BOS が入らない(正解ラベルを戻すと回答に一致する)。"""
