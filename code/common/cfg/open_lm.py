@@ -5,22 +5,24 @@
   デバイス   DEVICE、init_device(YAML の device から決める。ほかの関数はこの DEVICE を使う)
   モデル     hub_opts、load_model、load_tokenizer、ensure_pad、model_version、free_memory
   モデルの違い adds_bos、tokenize_batch、chat_prompt(モデル名ではなく、トークナイザの実際の動きを調べて分ける)
-  学習       encode、pad_batch、token_loss、batch_backward
+  学習       encode、d_context_chars、pad_batch、token_loss、batch_backward、retry_backward、make_optimizer
   生成       generate、instruct_system、instruct_prompt
-  確認       check_mask、check_lengths、check_chat_template、check_memory、check_context(モデルを替えたら必ず通す。
+  確認       check_mask、check_lengths、check_padding_nan、check_chat_template、check_memory、check_context、
+             check_d_context(モデルを替えたら必ず通す。
              手順は notes/model_switch_checklist.md)
   青空文庫   clean_aozora、aozora_chunks
 
 使う項目:
   cfg.device, cfg.model.attn_impl, cfg.model.base_name, cfg.model.instruct_name,
   (書かなくてよい項目)cfg.model.dtype(なければ float32)、base_revision・instruct_revision(なければ最新)、trust_remote_code(なければ false)
-  cfg.train.pad_multiple, cfg.train.no_train_mask,
+  cfg.train.pad_multiple, cfg.train.no_train_mask, cfg.train.max_retry, gnorm_limit, grad_clip,
   cfg.eval.gen_batch, cfg.sft.refusal, refusal_d, q_prefix, a_prefix, instruct_drop_a_prefix, instruct_drop_q_prefix, cfg.paths.aozora_dir
 DEVICE を読むときは、import した値ではなく open_lm.DEVICE と書く(init_device のあとで変わるため)。
 """
 from __future__ import annotations
 
 import gc
+import math
 import re
 from pathlib import Path
 
@@ -271,6 +273,29 @@ def check_lengths(tok, data: dict) -> None:
           f"条文の文字数あたりのトークン数の目安 {sum(lens) / chars:.2f}")
 
 
+def check_padding_nan(tok, cfg) -> None:
+    """確認7:長さの違う文を左詰めの詰め物でまとめて入力しても、出力に NaN が出ないことを確かめる。
+    初出:補講10b lesson10b_open_lm_sft.py(2026-12-23 に open_lm へ移した)"""
+    model = load_model(cfg.model.base_name, cfg).eval()
+    tok.padding_side = "left"
+    b = tokenize_batch(tok, list(cfg.eval.general_prompts) + ["民法第九条の条文:"])
+    tok.padding_side = "right"
+    with torch.no_grad():
+        bad = torch.isnan(model(**b).logits).any().item()
+    del model
+    free_memory()
+    assert not bad, f"注意の実装 {cfg.model.attn_impl} で、詰め物のある入力の出力に NaN が出ました"
+    print(f"[確認7] OK:注意の実装 {cfg.model.attn_impl} で、詰め物のある入力の出力に NaN は出ない")
+
+
+def check_d_context(tok, train: list, rows: list) -> None:
+    """確認11:課題D の文脈を損失から外したとき(train.ignore_d_context)、最初の課題D の例で、損失がかかる部分を表示する。
+    初出:補講10c(2026-12-23 に lesson10b_open_lm_sft.py の train_phase から関数にした)"""
+    k = next(i for i, (p, _) in enumerate(train) if p.startswith("条文 "))
+    shown = tok.decode([t for t in rows[k][1] if t != IGNORE])
+    print(f"[確認11] 課題D の文脈を損失から外した。損失がかかる部分:{shown!r}")
+
+
 def check_chat_template(prompt: str, cfg) -> None:
     """確認8:Instruct 版に渡すプロンプトの文字列と、先頭のトークン列を表示する(テンプレートはモデルごとに違うため)。"""
     tok = load_tokenizer(cfg.model.instruct_name, cfg)
@@ -278,6 +303,24 @@ def check_chat_template(prompt: str, cfg) -> None:
     ids = tok(text)["input_ids"]
     print(f"[確認8] Instruct 版({cfg.model.instruct_name})のプロンプト(改行は ⏎ で表示):{text.replace(chr(10), '⏎')}")
     print(f"        先頭のトークン {tok.convert_ids_to_tokens(ids[:6])}、BOS の数 {ids.count(tok.bos_token_id) if tok.bos_token_id is not None else 0}")
+
+
+def retry_backward(compute, params, cfg) -> tuple[float, float, int, bool]:
+    """compute(勾配を空にして順伝播・逆伝播し、損失を返す関数)を呼び、勾配のノルムが cfg.train.gnorm_limit 以下になるまで計算し直す。
+    MPS では、逆伝播の勾配がときどき(ランダムに)異常に大きくなる。CPU では起きない。そこで、超えたらキャッシュを空けて同じバッチで計算し直す。
+    計算し直しは cfg.train.max_retry 回まで。(損失、クリップする前の勾配のノルム、計算し直した回数、使ってよい勾配か) を返す。
+    初出:補講10b lesson10b_open_lm_sft.py(2026-12-23 に open_lm へ移した)"""
+    retries = 0
+    for attempt in range(cfg.train.max_retry + 1):
+        loss = compute()
+        #clip_grad_normが返すのは、クリップする前の勾配のノルム
+        gnorm = torch.nn.utils.clip_grad_norm_(params, cfg.train.grad_clip).item()
+        if math.isfinite(gnorm) and gnorm <= cfg.train.gnorm_limit:
+            return loss, gnorm, retries, True
+        if attempt < cfg.train.max_retry:
+            retries += 1
+            free_memory()                                    # MPS のキャッシュを空けてから計算し直す
+    return loss, gnorm, retries, False
 
 
 def make_optimizer(params, lr: float, cfg) -> torch.optim.Optimizer:

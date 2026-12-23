@@ -17,8 +17,8 @@
 |---|---|---|---|---|---|
 | 補講10b | Qwen/Qwen2.5-0.5B / -Instruct | Alibaba | 約 0.49B | Apache-2.0 | 0.70 |
 | **補講10c(メイン)** | llm-jp/llm-jp-3-440m / -instruct2 | 国立情報学研究所 LLM-jp | 約 0.45B | Apache-2.0 | 0.59 |
-| 補講10d | sbintuitions/sarashina2.2-0.5b / -instruct-v0.1 | SB Intuitions | 約 0.79B(名前は 0.5b) | MIT | 0.54 |
-| 補講10e | llm-jp/llm-jp-3-150m / -instruct2 | 国立情報学研究所 LLM-jp | 約 0.15B | Apache-2.0 | 0.59 |
+| 補講10c(比較) | sbintuitions/sarashina2.2-0.5b / -instruct-v0.1 | SB Intuitions | 約 0.79B(名前は 0.5b) | MIT | 0.54 |
+| 補講10c(比較) | llm-jp/llm-jp-3-150m / -instruct2 | 国立情報学研究所 LLM-jp | 約 0.15B | Apache-2.0 | 0.59 |
 
 - **メインは llm-jp-3-440m** です。この先の補講11b(DPO)と第13・14回は、llm-jp-3 系(440m・150m)を使います。
 - 3 つの比べ方ができるように選びました。
@@ -43,8 +43,8 @@
 | `code/answers/lesson10c_d_context_count.py` | 課題A の条文が、課題D の文脈に何回出るかを数える(10c.6 節) | 数秒(モデルを使わない) |
 | `code/common/cfg/open_lm.py` | モデルによる違い(BOS、チャットのテンプレート、詰め物)を吸収する部品。`encode` に、課題D の文脈を損失から外す引数 `ctx_chars` を足した | (読み込んで使う) |
 | `configs/lesson10c/*.yaml` | llm-jp 440m の設定(1〜6、5b) | (実行時に読み込む) |
-| `configs/lesson10d/*.yaml` | Sarashina の設定(1〜5) | |
-| `configs/lesson10e/*.yaml` | llm-jp 150m の設定(1〜5、5b、5c) | |
+| `configs/lesson10c/sarashina/*.yaml` | Sarashina の設定(1〜5) | |
+| `configs/lesson10c/llmjp_150m/*.yaml` | llm-jp 150m の設定(1〜5、5b、5c) | |
 
 実行方法(`review_nlp_dl` フォルダで)。オープンモデルの学習は、1 回の実行で 1 つの設定だけにし、同時に回しません。
 
@@ -56,10 +56,10 @@
 .venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_open_lm_sft.py --config dir_lesson_nlp_dl/configs/lesson10c/4_mask.yaml              # マスクあり
 .venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_open_lm_sft.py --config dir_lesson_nlp_dl/configs/lesson10c/5b_mask_mix_skip.yaml    # マスクあり+混合(10c.3 節)
 .venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_open_lm_sft.py --config dir_lesson_nlp_dl/configs/lesson10c/6_nomask_no_d_ctx.yaml   # マスクなし、課題D の文脈は損失なし(10c.6 節)
-# Sarashina(補講10d)の 4・5 は、メモリの上限の環境変数をつけて回した(10c.3 節)
-PYTORCH_MPS_HIGH_WATERMARK_RATIO=0.9 PYTORCH_MPS_LOW_WATERMARK_RATIO=0.7 .venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_open_lm_sft.py --config dir_lesson_nlp_dl/configs/lesson10d/4_mask.yaml
-# llm-jp 150m(補講10e)の混合は CPU で回した
-.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_open_lm_sft.py --config dir_lesson_nlp_dl/configs/lesson10e/5c_mask_mix_cpu.yaml
+# Sarashina の 4・5 は、メモリの上限の環境変数をつけて回した(10c.3 節)
+PYTORCH_MPS_HIGH_WATERMARK_RATIO=0.9 PYTORCH_MPS_LOW_WATERMARK_RATIO=0.7 .venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_open_lm_sft.py --config dir_lesson_nlp_dl/configs/lesson10c/sarashina/4_mask.yaml
+# llm-jp 150m の混合は CPU で回した
+.venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_open_lm_sft.py --config dir_lesson_nlp_dl/configs/lesson10c/llmjp_150m/5c_mask_mix_cpu.yaml
 # 1 つのモデルの全設定の表(出力例・一般的な文の続きも出る)
 .venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10b_open_lm_sft.py summary --config dir_lesson_nlp_dl/configs/lesson10c/1_base.yaml
 # 4 つのモデルを横に並べた表
@@ -637,7 +637,7 @@ llm-jp 150m の 5b は、エラーなしで最後まで学習が終わりまし�
 **応用2(Sarashina の出発点)**
 Sarashina の事前学習のみの版は、SFT未使用の条文の正解の本文の損失が 2.146 で、マスクあり(2.254)より低くなりました。
 (1) これは、どういうことを意味しますか。
-(2) Sarashina では、SFT の学習率を下げると、SFT未使用の損失と課題D の正解率はそれぞれどう変わると予想しますか。試す場合は `configs/lesson10d/4_mask.yaml` をコピーして `train.lr` を変え、`name`・`save_dir` も直してください(約 35 分、10c.3 節の環境変数をつけて回します)。
+(2) Sarashina では、SFT の学習率を下げると、SFT未使用の損失と課題D の正解率はそれぞれどう変わると予想しますか。試す場合は `configs/lesson10c/sarashina/4_mask.yaml` をコピーして `train.lr` を変え、`name`・`save_dir` も直してください(約 35 分、10c.3 節の環境変数をつけて回します)。
 
 **応用3(忘却を別の文章で測る)**
 10c.9 節で、「忘却は青空文庫だけで測っている」ことを限界に挙げました。現代の文章(たとえば、自分で書いた日記やメモ、ライセンスが明らかなウェブの文章)で忘却の損失を測るには、コードのどこを変えればよいですか。混合のモデルの「事前学習のみより低い」という結果は、現代の文章でも成り立つと予想しますか。

@@ -26,8 +26,8 @@ from common.cfg.legal_eval import score  # noqa: E402
 CONFIG = "configs/lesson10c/3_nomask.yaml"     # データの作り方(どのモデルの YAML でも data・sft・seed は同じ)
 RUNS = {"Qwen(10b)": "data/lesson10b_results/qwen_sft/{}/result.json",
         "llm-jp 440m(10c)": "data/lesson10c_results/{}/result.json",
-        "Sarashina(10d)": "data/lesson10d_results/{}/result.json",
-        "llm-jp 150m(10e)": "data/lesson10e_results/{}/result.json"}
+        "Sarashina": "data/lesson10c_results/sarashina/{}/result.json",
+        "llm-jp 150m": "data/lesson10c_results/llmjp_150m/{}/result.json"}
 SETTINGS = ["3_nomask", "4_mask"]
 OUT = "data/lesson10c_analysis/d_context_count.json"
 log = logging.getLogger(__name__)

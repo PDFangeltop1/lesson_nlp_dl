@@ -1,6 +1,6 @@
 """補講10c:4 つのオープンモデルで同じ SFT をした結果を、モデルを横に並べて比べる(学習はしない。数秒)。
 
-補講10b〜10e の結果(result.json)を読むだけ。学習と評価は lesson10b_open_lm_sft.py で、1 回 1 設定ずつ済ませてある。
+補講10c の 4 つのモデル(Qwen は補講10b)の結果(result.json)を読むだけ。学習と評価は lesson10b_open_lm_sft.py で、1 回 1 設定ずつ済ませてある。
 
 実行方法:review_nlp_dl フォルダで
     .venv/bin/python dir_lesson_nlp_dl/code/lecture/lesson10c_compare_models.py
@@ -30,10 +30,10 @@ MODELS = {
     "llm-jp 440m": ("data/lesson10c_results",
                     {"事前学習のみ": "1_base", "Instruct版": "2_instruct", "マスクなし": "3_nomask",
                      "マスクあり": "4_mask", "混合": "5b_mask_mix_skip", "D文脈なし": "6_nomask_no_d_ctx"}),
-    "Sarashina":   ("data/lesson10d_results",
+    "Sarashina":   ("data/lesson10c_results/sarashina",
                     {"事前学習のみ": "1_base", "Instruct版": "2_instruct", "マスクなし": "3_nomask",
                      "マスクあり": "4_mask", "混合": "5_mask_mix"}),
-    "llm-jp 150m": ("data/lesson10e_results",
+    "llm-jp 150m": ("data/lesson10c_results/llmjp_150m",
                     {"事前学習のみ": "1_base", "Instruct版": "2_instruct", "マスクなし": "3_nomask",
                      "マスクあり": "4_mask", "混合": "5c_mask_mix_cpu"}),
 }

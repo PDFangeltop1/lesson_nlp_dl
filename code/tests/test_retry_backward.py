@@ -1,4 +1,4 @@
-"""lesson10b_open_lm_sft.retry_backward(勾配が大きいときの計算し直しと、飛ばすかどうかの判断)のテスト(数秒)。
+"""common/cfg/open_lm.retry_backward(勾配が大きいときの計算し直しと、飛ばすかどうかの判断)のテスト(数秒)。
 
 実行方法(review_nlp_dl フォルダで):
     .venv/bin/python -m unittest discover -s dir_lesson_nlp_dl/code/tests -v
@@ -11,8 +11,7 @@ from types import SimpleNamespace
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))               # code/ を足す(common を読むため)
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lecture"))   # lesson10b_open_lm_sft を読むため
-from lesson10b_open_lm_sft import retry_backward  # noqa: E402
+from common.cfg.open_lm import retry_backward  # noqa: E402
 
 CFG = SimpleNamespace(train=SimpleNamespace(max_retry=5, gnorm_limit=1000.0, grad_clip=1.0))
 

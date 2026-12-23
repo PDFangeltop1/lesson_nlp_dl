@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 import random
 import sys
 import time
@@ -38,15 +37,14 @@ from common.paths import CONFIGS_DIR, path_of  # noqa: E402
 from common.config import ConfigError, load_config, parse_args, setup  # noqa: E402
 from common.results import load_results, save_result  # noqa: E402
 from common.cfg.train import lr_at  # noqa: E402  学習率(ウォームアップ → コサイン減衰)
-from common.cfg.legal_sft import IGNORE, build_sft_data_abcd, check_counts, check_no_leak, show_examples  # noqa: E402  課題A〜D のデータと確認
+from common.cfg.legal_sft import build_sft_data_abcd, check_counts, check_no_leak, show_examples  # noqa: E402  課題A〜D のデータと確認
 from common.cfg import open_lm  # noqa: E402  open_lm.DEVICE を読むため
 from common.cfg.open_lm import (init_device, load_model, free_memory, encode, d_context_chars, batch_backward,  # noqa: E402  オープンモデルの部品
-                             generate, instruct_prompt, aozora_chunks, tokenize_batch,
-                             check_mask, check_lengths, check_chat_template, check_memory, check_context,
+                             retry_backward, generate, instruct_prompt, aozora_chunks,
+                             check_mask, check_lengths, check_padding_nan, check_chat_template, check_memory, check_context,
+                             check_d_context,
                              load_tokenizer, model_version)
 from common.cfg.legal_eval import is_refusal, score, ngram_f1, gold_loss, forget_loss  # noqa: E402  採点の部品
-logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")  # 第10回のファイルが先に決めていたログの形(第10回を読まなくなったので、ここで決める)
-
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
 log = logging.getLogger(__name__)
 logging.getLogger("transformers").setLevel(logging.ERROR)
@@ -66,23 +64,6 @@ A_GROUPS = ["A/SFT学習", "A/SFT未使用", "A/未学習"]   # ゆるい指標�
 
 # ==================== データ ====================
 # ==================== 学習の部品 ====================
-def retry_backward(compute, params, cfg) -> tuple[float, float, int, bool]:
-    """compute(勾配を空にして順伝播・逆伝播し、損失を返す関数)を呼び、勾配のノルムが cfg.train.gnorm_limit 以下になるまで計算し直す。
-    MPS では、逆伝播の勾配がときどき(ランダムに)異常に大きくなる。CPU では起きない。そこで、超えたらキャッシュを空けて同じバッチで計算し直す。
-    計算し直しは cfg.train.max_retry 回まで。(損失、クリップする前の勾配のノルム、計算し直した回数、使ってよい勾配か) を返す。"""
-    retries = 0
-    for attempt in range(cfg.train.max_retry + 1):
-        loss = compute()
-        #clip_grad_normが返すのは、クリップする前の勾配のノルム
-        gnorm = torch.nn.utils.clip_grad_norm_(params, cfg.train.grad_clip).item()
-        if math.isfinite(gnorm) and gnorm <= cfg.train.gnorm_limit:
-            return loss, gnorm, retries, True
-        if attempt < cfg.train.max_retry:
-            retries += 1
-            free_memory()                                    # MPS のキャッシュを空けてから計算し直す
-    return loss, gnorm, retries, False
-
-
 def train_phase(tok, data: dict, setting: str, mix_chunks: list, cfg, max_steps: int | None = None) -> tuple:
     """SFT をする。setting は マスクなし / マスクあり / マスクあり+混合。損失の記録とモデルを返す。
     マスクと、promptのトークンにロスをかけるかどうかを調整する仕組み
@@ -103,9 +84,7 @@ def train_phase(tok, data: dict, setting: str, mix_chunks: list, cfg, max_steps:
     ignore_d = cfg.train.to_dict().get("ignore_d_context", False)   # 課題D の文脈だけ損失から外す(マスクなしで使う。notes/mask_d_context.md)
     rows = [encode(tok, p, a, mask, d_context_chars(p, cfg.sft.q_prefix) if ignore_d else 0) for p, a in data["train"]]
     if ignore_d:
-        k = next(i for i, (p, _) in enumerate(data["train"]) if p.startswith("条文 "))
-        shown = tok.decode([t for t in rows[k][1] if t != IGNORE])
-        print(f"[確認11] 課題D の文脈を損失から外した。損失がかかる部分:{shown!r}")
+        check_d_context(tok, data["train"], rows)  # 確認11
     n_sft = int(cfg.train.batch_size * (1 - cfg.train.mix_rate)) if mix else cfg.train.batch_size       # バッチの中の SFT の例の数
     total = cfg.train.epochs * len(rows) // n_sft                          # SFT の例を見る回数を、どの設定でも cfg.train.epochs 周にそろえる
     if max_steps:
@@ -197,13 +176,14 @@ def check_aozora(mix_chunks: list, forget_chunks: list, cfg) -> None:
 
 
 def sanity_checks(tok, data: dict, mix_chunks: list, forget_chunks: list, cfg) -> None:
-    """学習の前に、データとマスクが正しいかを確かめる(確認1〜6・8。確認7 は check_padding_nan、確認9 は学習の直前)。"""
+    """学習の前に、データ・マスク・モデルが正しいかを確かめる(確認1〜8。確認9〜11 は学習の直前)。"""
     check_counts(data, cfg)                       # 確認1(データ)
     check_no_leak(data)                           # 確認2(データ)
     check_mask(tok, data)                         # 確認3(トークナイザ)
     check_lengths(tok, data)                      # 確認4(トークナイザ)
     check_aozora(mix_chunks, forget_chunks, cfg)  # 確認5(データ)
     show_examples(data, cfg)                      # 確認6(データ)
+    check_padding_nan(tok, cfg)                   # 確認7(モデル。詰め物で NaN が出ないか)
     check_chat_template(data["eval"]["A/SFT学習"][0][0], cfg)   # 確認8(Instruct 版のテンプレート)
 
 
@@ -250,20 +230,6 @@ def visualize(results: dict, data: dict, train_info: dict, cfg) -> None:
 
 
 # ==================== main ====================
-def check_padding_nan(tok, cfg) -> None:
-    """確認7:長さの違う文を左詰めの詰め物でまとめて入力しても、出力に NaN が出ないことを確かめる。"""
-    model = load_model(cfg.model.base_name, cfg).eval()
-    tok.padding_side = "left"
-    b = tokenize_batch(tok, list(cfg.eval.general_prompts) + ["民法第九条の条文:"])
-    tok.padding_side = "right"
-    with torch.no_grad():
-        bad = torch.isnan(model(**b).logits).any().item()
-    del model
-    free_memory()
-    assert not bad, f"注意の実装 {cfg.model.attn_impl} で、詰め物のある入力の出力に NaN が出ました"
-    print(f"[確認7] OK:注意の実装 {cfg.model.attn_impl} で、詰め物のある入力の出力に NaN は出ない")
-
-
 def prepare(cfg) -> tuple:
     """デバイスを決め、トークナイザ、課題のデータ、青空文庫の片を用意する。"""
     init_device(cfg)
@@ -291,30 +257,28 @@ def flatten(d: dict, prefix: str = "") -> dict:
     return out
 
 
+def config_diff(now: dict, rec: dict) -> list[str]:
+    """記録した設定 rec のうち、今の設定 now と値が違う項目の名前(どちらも flatten 済み)。
+    Instruct 版のプロンプトの選び方(sft.instruct_*)は、設定ごとに違ってよい(データは変わらない)ので比べない。"""
+    return [k for k in rec if now.get(k, "(なし)") != rec[k] and not k.startswith("sft.instruct_")]
+
+
 def saved_train_info(cfg, save_dir: Path) -> dict:
-    """学習済みのモデルの学習の記録を読む。
-    新しく学習したモデルは、そのフォルダの train_info.json(run_one が学習のときに書く)から読み、
+    """学習済みのモデルのフォルダの train_info.json(run_one が学習のときに書く)から、学習の記録を読む。
     記録した設定が今の YAML と違うときは、別のモデルを読んでしまうのを防ぐため止める。
-    YAML 化の前に学習したモデル(今の3つ:マスクなし・マスクあり・マスクあり+混合)は train_info.json がないので、
-    paths.legacy_result_dir/<設定名>.json から読む(設定の記録がないので、比較はしない)。"""
+    (YAML 化の前に学習した Qwen の 3 つのモデルの train_info.json は、2026-12-23 に古い記録から作った)"""
     path = save_dir / cfg.paths.train_info
-    if not path.exists():
-        path = path_of(cfg.paths.legacy_result_dir) / f"{cfg.setting}.json"
     if not path.exists():
         raise ConfigError(f"{save_dir} にモデルはありますが、学習の記録がありません。save_dir を新しい名前にして学習し直してください")
     saved = json.loads(path.read_text(encoding="utf-8"))
-    old = saved.get("config")
-    if old is not None:
-        if path.parent == save_dir:                       # YAML 化の前の記録は、項目の形が違うので比べない
-            now, rec = flatten(train_config(cfg)), flatten(old)
-            diff = [k for k in rec if now.get(k, "(なし)") != rec[k]
-                and not k.startswith("sft.instruct_")]      # Instruct 版のプロンプトの選び方は、設定ごとに違ってよい(データは変わらない)
-            if diff:
-                raise ConfigError(f"{save_dir} のモデルは、今の YAML と違う設定で学習したものです(違う項目: {diff})。"
-                                  "save_dir を新しい名前にしてください")
-            new = [k for k in now if k not in rec]
-            if new:                                       # 記録したあとで YAML に足した項目は、比べずにログに出す
-                log.info(f"学習の記録にない項目(比べていません): {new}")
+    now, rec = flatten(train_config(cfg)), flatten(saved["config"])
+    diff = config_diff(now, rec)
+    if diff:
+        raise ConfigError(f"{save_dir} のモデルは、今の YAML と違う設定で学習したものです(違う項目: {diff})。"
+                          "save_dir を新しい名前にしてください")
+    new = [k for k in now if k not in rec]
+    if new:                                       # 記録したあとで YAML に足した項目は、比べずにログに出す
+        log.info(f"学習の記録にない項目(比べていません): {new}")
     log.info(f"学習の記録を読みました: {path}")
     return saved["train"]
 
@@ -397,8 +361,7 @@ def check_same_data(saved: list, cfg) -> None:
     now = flatten({k: cfg.to_dict()[k] for k in DATA_KEYS})
     for s in saved:
         rec = flatten({k: s["config"][k] for k in DATA_KEYS})
-        diff = [k for k in rec if now.get(k, "(なし)") != rec[k]
-                and not k.startswith("sft.instruct_")]      # Instruct 版のプロンプトの選び方は、設定ごとに違ってよい(データは変わらない)
+        diff = config_diff(now, rec)
         if diff:
             raise ConfigError(f"{s['name']} の結果は、渡した YAML と違うデータの作り方です(違う項目: {diff})")
 
@@ -414,7 +377,6 @@ def summary(cfg0) -> None:
     tok, data, mix_chunks, forget_chunks = prepare(cfg)
     sanity_checks(tok, data, mix_chunks, forget_chunks, cfg)
     log.info(f"デバイス {open_lm.DEVICE}")
-    check_padding_nan(tok, cfg)
     results = {s["name"]: s["result"] for s in saved}
     train_info = {s["name"]: s["train"] for s in saved if s.get("train")}
     visualize(results, data, train_info, cfg)
