@@ -25,7 +25,8 @@ CS224N(2026年冬学期)の内容をもとに、法律系LLMの開発に必要�
 | 9 | 生成とデコーディング(greedy、温度、top-p、KVキャッシュ) | 深くやる | 8時間 | [lesson9_decoding.md](lessons/lesson09/lesson9_decoding.md) | [lesson9_answers.md](lessons/lesson09/lesson9_answers.md) |
 | 10 | SFT(指示チューニング、データの作り方) | 深くやる | 12時間 | [lesson10_sft.md](lessons/lesson10/lesson10_sft.md) | [lesson10_answers.md](lessons/lesson10/lesson10_answers.md) |
 | 10b | 補講:オープンモデル Qwen2.5-0.5B で SFT(MPS での学習、部分的な記憶の測り方) | 補講 | 6時間 | [lesson10b_qwen_sft.md](lessons/lesson10b/lesson10b_qwen_sft.md) | [lesson10b_answers.md](lessons/lesson10b/lesson10b_answers.md) |
-| 10c | 補講:同じ SFT を 4 つのオープンモデル(llm-jp-3-440m・150m、Sarashina2.2、Qwen)で比べる(交絡の確かめ方、MPS のメモリ) | 補講 | 5時間 | [lesson10c_model_compare.md](lessons/lesson10c/lesson10c_model_compare.md) | |
+| 10c | 補講:同じ SFT を 4 つのオープンモデル(llm-jp-3-440m・150m、Sarashina2.2、Qwen)で比べる(交絡の確かめ方、MPS のメモリ)。大きさの比較:8 モデルで課題B を全部の条文で測る | 補講 | 5時間 | [lesson10c_model_compare.md](lessons/lesson10c/lesson10c_model_compare.md) | |
+| 10d | 補講:課題D を 4 つの実験で詳しく調べる(記憶と文脈、どちらに従うか、lost in the middle) | 補講 | 4時間 | [lesson10d_d_task_analysis.md](lessons/lesson10d/lesson10d_d_task_analysis.md) | |
 | 11 | RLHF と DPO(報酬モデル、PPO、DPOの導出) | 深くやる | 14時間 | [lesson11_rlhf_dpo.md](lessons/lesson11/lesson11_rlhf_dpo.md) | [lesson11_answers.md](lessons/lesson11/lesson11_answers.md) |
 | 12 | Prompting(Few-shot、CoT、プロンプト設計) | 深くやる | 6時間 | [lesson12_prompting.md](lessons/lesson12/lesson12_prompting.md) | |
 | 13 | LoRA・PEFT(低ランク近似、アダプター、QLoRA の考え方) | 深くやる | 10時間 | | |
@@ -47,12 +48,12 @@ CS224N(2026年冬学期)の内容をもとに、法律系LLMの開発に必要�
 | 29 | 解釈性(probing、logit lens、attention の分析、SAE の入り口) | 深くやる | 10時間 | | |
 | 30 | マルチモーダル・安全性・リスクと、法律 LLM の全体設計 | 深くやる | 10時間 | | |
 
-| 第1〜12回と補講10b・10c | 約133時間 |
+| 第1〜12回と補講10b・10c・10d | 約137時間 |
 |---|---|
 | 第13〜30回 | 約184時間 |
-| 合計(第1〜30回) | 約317時間 |
+| 合計(第1〜30回) | 約321時間 |
 | 最終プロジェクトの残り(第15〜21回で作った RAG デモの仕上げ、画面、公開、ブログ) | 10〜20時間 |
-| **総計** | **約327〜337時間** |
+| **総計** | **約331〜341時間** |
 
 ### 目安時間について
 
