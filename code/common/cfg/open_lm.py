@@ -7,30 +7,24 @@
   モデルの違い adds_bos、tokenize_batch、chat_prompt(モデル名ではなく、トークナイザの実際の動きを調べて分ける)
   学習       encode、d_context_chars、pad_batch、token_loss、batch_backward、retry_backward、make_optimizer
   生成       generate、instruct_system、instruct_prompt
-  確認       check_mask、check_lengths、check_padding_nan、check_chat_template、check_memory、check_context、
-             check_d_context(モデルを替えたら必ず通す。
-             手順は notes/model_switch_checklist.md)
-  青空文庫   clean_aozora、aozora_chunks
+  (2026-12-24 に、モデルの確認 check_* を open_lm_checks.py、青空文庫の clean_aozora・aozora_chunks を aozora.py に分けた)
 
 使う項目:
   cfg.device, cfg.model.attn_impl, cfg.model.base_name, cfg.model.instruct_name,
   (書かなくてよい項目)cfg.model.dtype(なければ float32)、base_revision・instruct_revision(なければ最新)、trust_remote_code(なければ false)
   cfg.train.pad_multiple, cfg.train.no_train_mask, cfg.train.max_retry, gnorm_limit, grad_clip,
-  cfg.eval.gen_batch, cfg.sft.refusal, refusal_d, q_prefix, a_prefix, instruct_drop_a_prefix, instruct_drop_q_prefix, cfg.paths.aozora_dir
+  cfg.eval.gen_batch, cfg.sft.refusal, refusal_d, q_prefix, a_prefix, instruct_drop_a_prefix, instruct_drop_q_prefix
 DEVICE を読むときは、import した値ではなく open_lm.DEVICE と書く(init_device のあとで変わるため)。
 """
 from __future__ import annotations
 
 import gc
 import math
-import re
-from pathlib import Path
 
 import torch
 import torch.nn.functional as F
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-from common.paths import path_of
 from common.cfg.legal_sft import IGNORE
 
 DEVICE = "cpu"                                  # init_device(cfg) が YAML の device から決める
@@ -95,6 +89,8 @@ def free_memory() -> None:
 
 
 # ==================== モデルによる違い ====================
+
+
 def adds_bos(tok) -> bool:
     """トークナイザが、トークン化のたびに先頭に BOS をつけるか(llm-jp はつける、Qwen はつけない)。"""
     return bool(tok("")["input_ids"])
@@ -127,6 +123,8 @@ def chat_prompt(tok, system: str, user: str) -> str:
 
 
 # ==================== 学習 ====================
+
+
 def encode(tok, prompt: str, answer: str, mask_prompt: bool, ctx_chars: int = 0) -> tuple[list[int], list[int]]:
     """プロンプトと回答を別々にトークン化してつなぐ。mask_prompt なら、正解ラベルは回答の部分だけ。
     ctx_chars > 0 なら(マスクなしのとき)、プロンプトの先頭 ctx_chars 文字(課題D の文脈)の位置だけ正解ラベルを IGNORE にする。"""
@@ -191,6 +189,8 @@ def batch_backward(model, rows: list, pad_id: int, scale: float, cfg) -> float:
 
 
 @torch.no_grad()
+
+
 def generate(model, tok, prompts: list[str], max_new: int, cfg) -> list[str]:
     """左詰めでまとめて greedy 生成し、改行の手前までを返す。"""
     tok.padding_side = "left"
@@ -247,64 +247,6 @@ def instruct_prompt(tok, prompt: str, cfg) -> str:
     return chat_prompt(tok, instruct_system(cfg), user)
 
 
-# ==================== モデルの確認(モデルを替えたら必ず通す) ====================
-def check_mask(tok, data: dict) -> None:
-    """確認3:マスクありの正解ラベルを decode すると回答に戻り、マスクなしでは入力全体がラベルになることを確かめる。
-    回答の途中に BOS などが入ると、ここで止まる。"""
-    p, a = data["train"][0]
-    #print("p: {}".format(p))
-    x, y = encode(tok, p, a, True)
-    #print("x: {}".format(x))
-    #print("y: {}".format(y))    
-    
-    shown = tok.decode([t for t in y if t != IGNORE])
-    #print("shown: {}".format(shown))        
-    assert shown == a, (shown, a)
-    x2, y2 = encode(tok, p, a, False)
-    assert y2 == x2
-    print(f"[確認3] OK:マスクありの正解ラベルを戻すと回答と一致する {shown!r}。マスクなしでは入力全体がラベル")
-
-
-def check_lengths(tok, data: dict) -> None:
-    """確認4:学習の例のトークン数と、文字数あたりのトークン数を表示する(トークナイザの日本語の切り方の目安)。"""
-    lens = [len(encode(tok, p, a, True)[0]) for p, a in data["train"]]
-    chars = sum(len(p + a) for p, a in data["train"])
-    print(f"[確認4] 学習の例のトークン数:最小 {min(lens)}、平均 {sum(lens) / len(lens):.0f}、最大 {max(lens)}。"
-          f"条文の文字数あたりのトークン数の目安 {sum(lens) / chars:.2f}")
-
-
-def check_padding_nan(tok, cfg) -> None:
-    """確認7:長さの違う文を左詰めの詰め物でまとめて入力しても、出力に NaN が出ないことを確かめる。
-    初出:補講10b lesson10b_open_lm_sft.py(2026-12-23 に open_lm へ移した)"""
-    model = load_model(cfg.model.base_name, cfg).eval()
-    tok.padding_side = "left"
-    b = tokenize_batch(tok, list(cfg.eval.general_prompts) + ["民法第九条の条文:"])
-    tok.padding_side = "right"
-    with torch.no_grad():
-        bad = torch.isnan(model(**b).logits).any().item()
-    del model
-    free_memory()
-    assert not bad, f"注意の実装 {cfg.model.attn_impl} で、詰め物のある入力の出力に NaN が出ました"
-    print(f"[確認7] OK:注意の実装 {cfg.model.attn_impl} で、詰め物のある入力の出力に NaN は出ない")
-
-
-def check_d_context(tok, train: list, rows: list) -> None:
-    """確認11:課題D の文脈を損失から外したとき(train.ignore_d_context)、最初の課題D の例で、損失がかかる部分を表示する。
-    初出:補講10c(2026-12-23 に lesson10b_open_lm_sft.py の train_phase から関数にした)"""
-    k = next(i for i, (p, _) in enumerate(train) if p.startswith("条文 "))
-    shown = tok.decode([t for t in rows[k][1] if t != IGNORE])
-    print(f"[確認11] 課題D の文脈を損失から外した。損失がかかる部分:{shown!r}")
-
-
-def check_chat_template(prompt: str, cfg) -> None:
-    """確認8:Instruct 版に渡すプロンプトの文字列と、先頭のトークン列を表示する(テンプレートはモデルごとに違うため)。"""
-    tok = load_tokenizer(cfg.model.instruct_name, cfg)
-    text = instruct_prompt(tok, prompt, cfg)
-    ids = tok(text)["input_ids"]
-    print(f"[確認8] Instruct 版({cfg.model.instruct_name})のプロンプト(改行は ⏎ で表示):{text.replace(chr(10), '⏎')}")
-    print(f"        先頭のトークン {tok.convert_ids_to_tokens(ids[:6])}、BOS の数 {ids.count(tok.bos_token_id) if tok.bos_token_id is not None else 0}")
-
-
 def retry_backward(compute, params, cfg) -> tuple[float, float, int, bool]:
     """compute(勾配を空にして順伝播・逆伝播し、損失を返す関数)を呼び、勾配のノルムが cfg.train.gnorm_limit 以下になるまで計算し直す。
     MPS では、逆伝播の勾配がときどき(ランダムに)異常に大きくなる。CPU では起きない。そこで、超えたらキャッシュを空けて同じバッチで計算し直す。
@@ -332,44 +274,3 @@ def make_optimizer(params, lr: float, cfg) -> torch.optim.Optimizer:
     impl = cfg.train.to_dict().get("optim_impl", "default")
     kw = {"default": {}, "fused": {"fused": True}}[impl]
     return torch.optim.AdamW(params, lr=lr, weight_decay=0.0, **kw)
-
-
-def check_memory(model, cfg) -> None:
-    """確認9:重み・勾配・AdamW の記録に要るメモリを見積もり、MPS で使えるメモリの目安を超えそうなら警告する。
-    (途中の計算の分は含まない。1.8B を fp32 で学習したときは、メモリが限界で NaN が出た)"""
-    n = sum(p.numel() for p in model.parameters())
-    need = n * model_dtype(cfg).itemsize * 4 / 2**30                # 重み・勾配・AdamW の2つの記録(どれも model.dtype)
-    limit = torch.mps.recommended_max_memory() / 2**30 if DEVICE == "mps" else float("inf")
-    print(f"[確認9] パラメータ {n / 1e9:.2f}B、重み+勾配+AdamW の見積もり {need:.1f}GB(使えるメモリの目安 {limit:.1f}GB)")
-    if need > 0.8 * limit:
-        print("[確認9] 注意:見積もりが目安の 8 割を超えています。スワップで遅くなったり、NaN が出たりすることがあります")
-
-
-def check_context(model, tok, data: dict, cfg) -> None:
-    """確認10:学習の一番長い例と青空文庫の片が、モデルの扱える長さ(max_position_embeddings)に収まることを確かめる。"""
-    longest = max(len(encode(tok, p, a, True)[0]) for p, a in data["train"])
-    need = max(longest, cfg.aozora.mix_chunk, cfg.aozora.forget_chunk)
-    limit = getattr(model.config, "max_position_embeddings", None)
-    assert limit is None or need <= limit, f"入力 {need} トークンが、モデルの扱える長さ {limit} を超えています"
-    print(f"[確認10] OK:一番長い入力 {need} トークンは、モデルの扱える長さ {limit} に収まる。モデルの版 {model_version(model)}")
-
-
-def clean_aozora(path: Path) -> str:
-    """青空文庫のテキストから、ヘッダー・注記・ルビ・底本の情報を取り除く。"""
-    t = path.read_bytes().decode("shift_jis", errors="replace")
-    parts = re.split(r"-{20,}", t)
-    body = parts[2] if len(parts) >= 3 else t              # 2本目の区切り線の後ろが本文
-    body = body.split("底本：")[0]
-    body = re.sub(r"《[^》]*》", "", body)                 # ルビ
-    body = re.sub(r"［＃[^］]*］", "", body)               # 入力者の注記
-    body = body.replace("｜", "")
-    return re.sub(r"\n\s*\n+", "\n", body).strip()
-
-
-def aozora_chunks(tok, names: list[str], size: int, cfg) -> list[list[int]]:
-    """作品をトークンにして、size トークンずつの片に切る。"""
-    out = []
-    for n in names:
-        ids = tok(clean_aozora(path_of(cfg.paths.aozora_dir) / f"{n}.txt"), add_special_tokens=False)["input_ids"]   # BOS をつけない(adds_bos のトークナイザで、最初の片だけ形が変わるため)
-        out += [ids[i:i + size] for i in range(0, len(ids) - size + 1, size)]
-    return out

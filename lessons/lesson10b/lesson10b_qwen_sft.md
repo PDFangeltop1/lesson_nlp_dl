@@ -28,7 +28,7 @@
 | `code/lecture/lesson10b_open_lm_sft.py` | 実験の流れ:データの確認、SFT(3 設定)、評価(5 設定)、結果の表 | 1 設定ずつ:学習 42〜52 分+評価 約 2 分。表の表示だけなら約 1 分 |
 | `configs/lesson10b/qwen_sft/*.yaml` | 実験の設定。1 設定 1 ファイル(5 つ)。学習率、エポック、評価の問題数など | (実行時に読み込む) |
 | `code/lecture/lesson10b_mps_check.py` | MPS の勾配の異常の切り分け(3 つの形を 100 ステップずつ) | 1 つの形で 3〜10 分 |
-| `code/common/cfg/qwen.py` | Qwen の部品:モデルの読み込み、`encode`・`pad_batch`・`token_loss`(学習)、`generate`(生成)、青空文庫の片 | (読み込んで使う) |
+| `code/common/cfg/open_lm.py`、`open_lm_checks.py`、`aozora.py` | オープンモデルの部品:モデルの読み込み、`encode`・`pad_batch`・`token_loss`(学習)、`generate`(生成)。確認の関数は `open_lm_checks.py`、青空文庫の片は `aozora.py`(この回のときは `qwen.py` という 1 つのファイルでした) | (読み込んで使う) |
 | `code/common/cfg/legal_eval.py` | 採点の部品:`score`、`ngram_f1`、`gold_loss`、`forget_loss` | (読み込んで使う) |
 | `code/common/cfg/legal_sft.py` | 指示データの部品:課題A〜C(第10回)と課題D、`build_sft_data_abcd`(課題A〜D のデータ) | (読み込んで使う) |
 

@@ -36,14 +36,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # code/ を足す(
 from common.paths import CONFIGS_DIR, path_of  # noqa: E402
 from common.config import ConfigError, load_config, parse_args, setup  # noqa: E402
 from common.results import load_results, save_result  # noqa: E402
+from common.run_record import train_config, saved_train_info, check_same_data  # noqa: E402  保存した設定との比べ
 from common.cfg.train import lr_at  # noqa: E402  学習率(ウォームアップ → コサイン減衰)
 from common.cfg.legal_sft import build_sft_data_abcd, check_counts, check_no_leak, show_examples  # noqa: E402  課題A〜D のデータと確認
 from common.cfg import open_lm  # noqa: E402  open_lm.DEVICE を読むため
 from common.cfg.open_lm import (init_device, load_model, free_memory, encode, d_context_chars, batch_backward,  # noqa: E402  オープンモデルの部品
-                             retry_backward, generate, instruct_prompt, aozora_chunks,
-                             check_mask, check_lengths, check_padding_nan, check_chat_template, check_memory, check_context,
-                             check_d_context,
-                             load_tokenizer, model_version)
+                             retry_backward, generate, instruct_prompt, load_tokenizer, model_version)
+from common.cfg.open_lm_checks import (check_mask, check_lengths, check_padding_nan, check_chat_template,  # noqa: E402  モデルの確認
+                                       check_memory, check_context, check_d_context)
+from common.cfg.aozora import aozora_chunks  # noqa: E402  青空文庫
 from common.cfg.legal_eval import is_refusal, score, ngram_f1, gold_loss, forget_loss  # noqa: E402  採点の部品
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
 log = logging.getLogger(__name__)
@@ -243,46 +244,6 @@ def prepare(cfg) -> tuple:
     return tok, data, mix_chunks, forget_chunks[:cfg.aozora.forget_chunks]
 
 
-def train_config(cfg) -> dict:
-    """学習の結果に関わる項目だけの設定(学習済みのモデルのフォルダに記録し、使い回すときに比べる)。"""
-    d = cfg.to_dict()
-    return {k: d[k] for k in TRAIN_KEYS}
-
-
-def flatten(d: dict, prefix: str = "") -> dict:
-    """入れ子の辞書を「sft.refusal」のような1階層の辞書にする。"""
-    out = {}
-    for k, v in d.items():
-        out.update(flatten(v, f"{prefix}{k}.") if isinstance(v, dict) else {f"{prefix}{k}": v})
-    return out
-
-
-def config_diff(now: dict, rec: dict) -> list[str]:
-    """記録した設定 rec のうち、今の設定 now と値が違う項目の名前(どちらも flatten 済み)。
-    Instruct 版のプロンプトの選び方(sft.instruct_*)は、設定ごとに違ってよい(データは変わらない)ので比べない。"""
-    return [k for k in rec if now.get(k, "(なし)") != rec[k] and not k.startswith("sft.instruct_")]
-
-
-def saved_train_info(cfg, save_dir: Path) -> dict:
-    """学習済みのモデルのフォルダの train_info.json(run_one が学習のときに書く)から、学習の記録を読む。
-    記録した設定が今の YAML と違うときは、別のモデルを読んでしまうのを防ぐため止める。
-    (YAML 化の前に学習した Qwen の 3 つのモデルの train_info.json は、2026-12-23 に古い記録から作った)"""
-    path = save_dir / cfg.paths.train_info
-    if not path.exists():
-        raise ConfigError(f"{save_dir} にモデルはありますが、学習の記録がありません。save_dir を新しい名前にして学習し直してください")
-    saved = json.loads(path.read_text(encoding="utf-8"))
-    now, rec = flatten(train_config(cfg)), flatten(saved["config"])
-    diff = config_diff(now, rec)
-    if diff:
-        raise ConfigError(f"{save_dir} のモデルは、今の YAML と違う設定で学習したものです(違う項目: {diff})。"
-                          "save_dir を新しい名前にしてください")
-    new = [k for k in now if k not in rec]
-    if new:                                       # 記録したあとで YAML に足した項目は、比べずにログに出す
-        log.info(f"学習の記録にない項目(比べていません): {new}")
-    log.info(f"学習の記録を読みました: {path}")
-    return saved["train"]
-
-
 def run_one(cfg, run_dir: Path) -> None:
     """1つの設定を、学習(必要なら)して評価し、結果を保存する。メモリを確実に空けるため、設定ごとに別のプロセスで実行する。"""
     if cfg.setting not in SETTINGS:
@@ -305,7 +266,7 @@ def run_one(cfg, run_dir: Path) -> None:
     else:
         save_dir = path_of(cfg.paths.models_dir) / cfg.save_dir
         if (save_dir / "config.json").exists():           # 学習済みのモデルがあれば、学習せずに評価だけする
-            info = saved_train_info(cfg, save_dir)
+            info = saved_train_info(cfg, save_dir, TRAIN_KEYS)
             model = load_model(str(save_dir), cfg).eval()
             log.info(f"学習済みのモデルを読み込みました: {save_dir}")
         else:
@@ -315,7 +276,7 @@ def run_one(cfg, run_dir: Path) -> None:
                     "base_version": model_version(model)}   # もとのモデルの版(学習しても config に残る)
             model.save_pretrained(save_dir)
             tok.save_pretrained(save_dir)
-            (save_dir / cfg.paths.train_info).write_text(json.dumps({"train": info, "config": train_config(cfg)}, ensure_ascii=False), encoding="utf-8")
+            (save_dir / cfg.paths.train_info).write_text(json.dumps({"train": info, "config": train_config(cfg, TRAIN_KEYS)}, ensure_ascii=False), encoding="utf-8")
             log.info(f"保存しました: {save_dir}")
         res = val_phase(model, tok, data, forget_chunks, cfg)
     version = model_version(model) if info is None else info.get("base_version")   # 学習したモデルは、もとのモデルの版(古い記録にはない)
@@ -355,17 +316,6 @@ def main() -> None:
     raise ConfigError(f"使い方: --config <YAML> / measure --config <YAML> / 引数なし(まとめ)。分からない引数: {rest}")
 
 
-def check_same_data(saved: list, cfg) -> None:
-    """保存した各結果の、データの作り方(data・sft・aozora・eval)が、渡した YAML と同じかを確かめる。
-    保存した設定にない項目(あとで YAML に足した項目)は比べない。違えば、表がずれるので止める。"""
-    now = flatten({k: cfg.to_dict()[k] for k in DATA_KEYS})
-    for s in saved:
-        rec = flatten({k: s["config"][k] for k in DATA_KEYS})
-        diff = config_diff(now, rec)
-        if diff:
-            raise ConfigError(f"{s['name']} の結果は、渡した YAML と違うデータの作り方です(違う項目: {diff})")
-
-
 def summary(cfg0) -> None:
     """保存した全設定の結果を読み込んで、表を表示する(結果の場所は cfg0 の paths.results_dir)。"""
     t_all = time.time()
@@ -373,7 +323,7 @@ def summary(cfg0) -> None:
     if not saved:
         raise SystemExit("結果がありません。先に --config で1設定ずつ実行してください")
     cfg = cfg0                                          # データの作り方・パス・デバイスは、渡した YAML から取る
-    check_same_data(saved, cfg)
+    check_same_data(saved, cfg, DATA_KEYS)
     tok, data, mix_chunks, forget_chunks = prepare(cfg)
     sanity_checks(tok, data, mix_chunks, forget_chunks, cfg)
     log.info(f"デバイス {open_lm.DEVICE}")
