@@ -41,7 +41,7 @@ from common.cfg.decoding import generate  # noqa: E402  第9回の部品
 import lesson10_sft as s  # noqa: E402
 from common.cfg.legal_sft import IGNORE, task_a, build_sft_data, encode_example, make_batches  # noqa: E402  第10回の部品
 # 第11回で作った好みの学習の部品(encode_pairs、seq_logprob、RewardModel、bt_loss、dpo_loss)は common/cfg/preference.py にあります
-from common.cfg.preference import encode_pairs, seq_logprob, RewardModel, bt_loss, dpo_loss  # noqa: E402
+from common.cfg.preference import encode_pairs, seq_logprob, RewardModel, bt_loss, dpo_loss, pref_metrics  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger(__name__)
@@ -223,11 +223,8 @@ def val_phase(model: MiniGPT, ref: MiniGPT, pref: dict, data: dict, stoi: dict, 
     for key in ["train", "held"]:
         pairs = pref[key][:EVAL_N]
         xc, yc, xr, yr = encode_pairs(pairs, stoi, cfg)
-        pc, pr = seq_logprob(model, xc, yc), seq_logprob(model, xr, yr)
-        dc, dr = pc - seq_logprob(ref, xc, yc), pr - seq_logprob(ref, xr, yr)
-        res[f"{key} 好みの正解率"] = (pc > pr).float().mean().item()   # log π(chosen) > log π(rejected) の割合
-        res[f"{key} Δlogπ(chosen)"] = dc.mean().item()
-        res[f"{key} Δlogπ(rejected)"] = dr.mean().item()
+        m = pref_metrics(seq_logprob(model, xc, yc), seq_logprob(model, xr, yr), seq_logprob(ref, xc, yc), seq_logprob(ref, xr, yr))
+        res.update({f"{key} {k}": v for k, v in m.items()})          # 好みの正解率、Δlogπ(chosen)、Δlogπ(rejected)
         res[f"{key} 条文の正解率"] = exact_rate(model, pairs, stoi, itos, cfg)
     unused = [(h, *task_a(h, b, cfg), "") for h, b in data["groups"]["SFT未使用"][:cfg.eval.unused_n]]
     res["SFT未使用 条文の正解率"] = exact_rate(model, unused, stoi, itos, cfg)

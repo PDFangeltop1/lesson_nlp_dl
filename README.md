@@ -26,8 +26,9 @@ CS224N(2026年冬学期)の内容をもとに、法律系LLMの開発に必要�
 | 10 | SFT(指示チューニング、データの作り方) | 深くやる | 12時間 | [lesson10_sft.md](lessons/lesson10/lesson10_sft.md) | [lesson10_answers.md](lessons/lesson10/lesson10_answers.md) |
 | 10b | 補講:オープンモデル Qwen2.5-0.5B で SFT(MPS での学習、部分的な記憶の測り方) | 補講 | 6時間 | [lesson10b_qwen_sft.md](lessons/lesson10b/lesson10b_qwen_sft.md) | [lesson10b_answers.md](lessons/lesson10b/lesson10b_answers.md) |
 | 10c | 補講:同じ SFT を 4 つのオープンモデル(llm-jp-3-440m・150m、Sarashina2.2、Qwen)で比べる(交絡の確かめ方、MPS のメモリ)。大きさの比較:8 モデルで課題B を全部の条文で測る | 補講 | 5時間 | [lesson10c_model_compare.md](lessons/lesson10c/lesson10c_model_compare.md) | [lesson10c_answers.md](lessons/lesson10c/lesson10c_answers.md) |
-| 10d | 補講:課題D を 4 つの実験で詳しく調べる(記憶と文脈、どちらに従うか、lost in the middle) | 補講 | 4時間 | [lesson10d_d_task_analysis.md](lessons/lesson10d/lesson10d_d_task_analysis.md) | [lesson10d_answers.md](lessons/lesson10d/lesson10d_answers.md) |
+| 10d | 補講:課題D を 4 つの実験で詳しく調べる(記憶と文脈、どちらに従うか、lost in the middle) | 補講 | 4時間 | 本文 [lesson10d_d_task_analysis.md](lessons/lesson10d/lesson10d_d_task_analysis.md)、実行の記録 [lesson10d_d_task_analysis_run.md](lessons/lesson10d/lesson10d_d_task_analysis_run.md) | [lesson10d_answers.md](lessons/lesson10d/lesson10d_answers.md) |
 | 11 | RLHF と DPO(報酬モデル、PPO、DPOの導出) | 深くやる | 14時間 | [lesson11_rlhf_dpo.md](lessons/lesson11/lesson11_rlhf_dpo.md) | [lesson11_answers.md](lessons/lesson11/lesson11_answers.md) |
+| 11b | 補講:オープンモデル(llm-jp-3-440m・Sarashina2.2)で DPO(chosen まで下がる問題、SFT との比較、報酬モデルと Best-of-8、評価データを増やして確かめる) | 補講 | 5時間 | 本文 [lesson11b_open_lm_dpo.md](lessons/lesson11b/lesson11b_open_lm_dpo.md)、実行の記録 [lesson11b_open_lm_dpo_run.md](lessons/lesson11b/lesson11b_open_lm_dpo_run.md) | |
 | 12 | Prompting(Few-shot、CoT、プロンプト設計) | 深くやる | 6時間 | [lesson12_prompting.md](lessons/lesson12/lesson12_prompting.md) | |
 | 13 | LoRA・PEFT(低ランク近似、アダプター、QLoRA の考え方) | 深くやる | 10時間 | | |
 | 14 | 量子化と効率的な推論(int8/int4、GPTQ・AWQ、投機的デコーディング、PagedAttention) | 深くやる | 10時間 | | |
@@ -48,19 +49,19 @@ CS224N(2026年冬学期)の内容をもとに、法律系LLMの開発に必要�
 | 29 | 解釈性(probing、logit lens、attention の分析、SAE の入り口) | 深くやる | 10時間 | | |
 | 30 | マルチモーダル・安全性・リスクと、法律 LLM の全体設計 | 深くやる | 10時間 | | |
 
-| 第1〜12回と補講10b・10c・10d | 約137時間 |
+| 第1〜12回と補講10b・10c・10d・11b | 約142時間 |
 |---|---|
 | 第13〜30回 | 約184時間 |
-| 合計(第1〜30回) | 約321時間 |
+| 合計(第1〜30回) | 約326時間 |
 | 最終プロジェクトの残り(第15〜21回で作った RAG デモの仕上げ、画面、公開、ブログ) | 10〜20時間 |
-| **総計** | **約331〜341時間** |
+| **総計** | **約336〜346時間** |
 
 ### 目安時間について
 
 - 1回あたり「講義を読む → サンプルコードを動かす → 確認問題を解く」までを含めた時間。
 - 第7回(ミニGPT)、第11回(RLHF・DPO)、第17回(RAG の基本)、第19回(評価)、第27回(GRPO)は実装と導出が多いので長めに見積もっている。
 - 第15〜21回は、講義で作るものをそのまま最終プロジェクトの RAG デモにする。そのため最終プロジェクトの時間は、仕上げの分だけにしている。
-- 残りの第13〜30回は、勉強に週10〜15時間を使うとして、3〜5か月が目安(補講 11b・12b は別)。
+- 残りの第13〜30回は、勉強に週10〜15時間を使うとして、3〜5か月が目安。
 - 第21回が終わった時点で、第22〜30回を同じ深さで続けるかを見直す。
 - 重い実験(MoE、GRPO など)は、まず手元のミニGPT で試し、オープンモデル(Qwen2.5)は必要なところだけで使う。
 - 英語の論文を原文で読み込む場合や、オープンモデルの実験が長引く場合は、さらに時間がかかる。
@@ -68,6 +69,7 @@ CS224N(2026年冬学期)の内容をもとに、法律系LLMの開発に必要�
 ## ファイル構成
 
 - `lessonN_*.md`:各回の講義(数式・サンプルコード・確認問題)
+- `lessonN_*_run.md`:実行の記録(コマンド・設定・ログ・全部の数字)。補講10d・11b と、これからの講義は、本文と分けている
 - `lessonN_answers.md`:確認問題への回答と解説
 - `code/lecture/`:講義本文のサンプルコード
 - `code/answers/`:確認問題の解答コード(どちらも実行確認済み)

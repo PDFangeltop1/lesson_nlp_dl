@@ -2,6 +2,10 @@
 
 入っている部品(すべて 初出:第11回 lesson11_rlhf_dpo.py):
   encode_pairs、seq_logprob、RewardModel(forward もふくむ)、bt_loss、dpo_loss
+  pref_metrics(2026-12-29 に val_phase から切り出した。補講11b でも使う)
+
+モデルの種類によらない部品:bt_loss、dpo_loss、pref_metrics(log π の数字だけを受け取る)。
+ミニGPT 専用の部品:encode_pairs、seq_logprob、RewardModel(オープンモデル用は補講11b のコードにある)。
 
 encode_pairs は cfg を受け取る(例の長さ cfg.model.block_size)。RewardModel の幅は、渡されたモデルから読む。
 """
@@ -69,3 +73,12 @@ def dpo_loss(pc, pr, rc, rr, beta: float) -> tuple[torch.Tensor, torch.Tensor]:
     初出:第11回 lesson11_rlhf_dpo.py"""
     margin = beta * ((pc - rc) - (pr - rr))
     return -F.logsigmoid(margin).mean(), margin
+
+
+def pref_metrics(pc: torch.Tensor, pr: torch.Tensor, rc: torch.Tensor, rr: torch.Tensor) -> dict:
+    """好みの正解率(log π(chosen) > log π(rejected) の割合)と、参照モデルからの log π の変化の平均を返す。
+    pc/pr: 方策の log π、rc/rr: 参照モデルの log π(どれも組ごと (B,))。
+    初出:第11回 lesson11_rlhf_dpo.py(val_phase)"""
+    return {"好みの正解率": (pc > pr).float().mean().item(),
+            "Δlogπ(chosen)": (pc - rc).mean().item(),
+            "Δlogπ(rejected)": (pr - rr).mean().item()}

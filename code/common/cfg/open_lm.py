@@ -217,6 +217,8 @@ def generate(model, tok, prompts: list[str], max_new: int, cfg) -> list[str]:
         y = model.generate(**enc, max_new_tokens=max_new, do_sample=False, pad_token_id=tok.pad_token_id)
         for row in y[:, enc["input_ids"].shape[1]:]:
             outs.append(tok.decode(row, skip_special_tokens=True).strip("\n ").split("\n")[0])
+        del enc, y
+        free_memory()                          # バッチの長さが毎回違うので、空けないと MPS のキャッシュがたまる(長い条文で 30GB になった。notes/bug_log.md)
     tok.padding_side = "right"
     return outs
 
